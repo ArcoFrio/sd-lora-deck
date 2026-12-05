@@ -1,7 +1,7 @@
 /* LoRA Deck: the new Lora tab (sd-lora-deck). Colours come from Gradio's theme variables, so it follows Forge's light
    and dark themes; the accent is the theme's (Forge's orange Generate colour by default). */
 
-.ld-root, .ld-toolbar, .ld-floating, .ld-modal-wrap, .ld-toast {
+.ld-root, .ld-toolbar, .ld-floating, .ld-modal-wrap, .ld-toast, .ld-suggest {
     --ld-bg: var(--background-fill-primary, #ffffff);
     --ld-panel: var(--background-fill-secondary, #f9fafb);
     --ld-raised: var(--input-background-fill, #ffffff);
@@ -26,7 +26,7 @@
     font-family: var(--font, system-ui, sans-serif);
     color: var(--ld-text);
 }
-.dark .ld-root, .dark .ld-toolbar, .dark .ld-floating, .dark .ld-modal-wrap, .dark .ld-toast {
+.dark .ld-root, .dark .ld-toolbar, .dark .ld-floating, .dark .ld-modal-wrap, .dark .ld-toast, .dark .ld-suggest {
     --ld-accent-text: color-mix(in srgb, var(--ld-accent) 80%, #fff);
     --ld-tint: color-mix(in srgb, var(--ld-accent) 17%, transparent);
     --ld-shadow: 0 12px 30px -14px rgba(0, 0, 0, .75);
@@ -194,6 +194,28 @@
 .dark .ld-tchip.ld-missing { color: #fbbf24; }
 .ld-tchip.ld-missing .ld-i { width: 15px; height: 15px; }
 .ld-tchip.ld-missing small { font-size: 11px; opacity: .85; }
+
+/* --- suggestions under the Styles row: the space left in the column (a row of them at least), scrolling past it */
+.ld-suggest { box-sizing: border-box; flex: 1 1 0; min-height: 46px; display: flex; flex-direction: column; }
+.ld-suggest[hidden] { display: none; }
+.ld-sgbox { box-sizing: border-box; flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; display: flex; flex-wrap: wrap;
+    align-items: center; align-content: flex-start; gap: 5px; padding: 5px 6px; border-radius: 14px;
+    background: linear-gradient(90deg, var(--ld-tint), transparent 80%); border: 1px solid color-mix(in srgb, var(--ld-accent) 26%, transparent); }
+.ld-sglabel { display: inline-grid; place-items: center; width: 22px; height: 36px; color: var(--ld-accent-text); cursor: help; }
+.ld-sglabel .ld-i { width: 17px; height: 17px; }
+.ld-sgchip { box-sizing: border-box; display: inline-flex; align-items: center; gap: 7px; height: 36px; max-width: 100%; padding: 0 2px 0 3px;
+    border-radius: 999px; background: var(--ld-raised); border: 1px solid var(--ld-line); cursor: pointer; font-size: 12.5px; outline: none;
+    transition: border-color .15s, background .15s, box-shadow .15s; }
+.ld-sgchip:hover { border-color: var(--ld-line-2); background: color-mix(in srgb, var(--ld-raised) 90%, var(--ld-text)); }
+.ld-sgchip:focus-visible { outline: 2px solid var(--ld-accent); outline-offset: 2px; }
+.ld-sgchip.ld-whole { border-color: color-mix(in srgb, var(--ld-accent) 60%, transparent); box-shadow: 0 0 0 2px var(--ld-tint); }
+.ld-sgchip .ld-tpic { width: 28px; height: 28px; }
+.ld-sgtext { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.ld-sgtext b { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
+.ld-sgtext small { font-size: 10.5px; color: var(--ld-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
+.ld-sgchip.ld-whole .ld-sgtext small { color: var(--ld-accent-text); }
+.ld-sgchip .ld-tx { opacity: 0; transition: opacity .15s, background .15s, color .15s; }
+.ld-sgchip:hover .ld-tx, .ld-sgchip:focus-visible .ld-tx { opacity: 1; }
 
 /* --- the cards ------------------------------------------------------------------------------------------------ */
 .ld-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--ld-size, 176px), 1fr)); gap: 16px 12px; align-content: start;
@@ -682,9 +704,9 @@
 .ld-fly.ld-blurred img { filter: blur(6px); transform: scale(1.2); }
 .ld-fly span { font: 800 16px var(--font, system-ui); color: var(--body-text-color, #fff); text-transform: uppercase; }
 /* the "Animations" switch off */
-.ld-still .ld-root *, .ld-still .ld-floating, .ld-still .ld-floating *, .ld-still .ld-modal-wrap, .ld-still .ld-modal-wrap *, .ld-still .ld-toast {
+.ld-still .ld-root *, .ld-still .ld-suggest *, .ld-still .ld-floating, .ld-still .ld-floating *, .ld-still .ld-modal-wrap, .ld-still .ld-modal-wrap *, .ld-still .ld-toast {
     transition: none !important; animation: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
-    .ld-root *, .ld-floating, .ld-modal-wrap, .ld-modal, .ld-toast { transition: none !important; animation: none !important; }
+    .ld-root *, .ld-suggest *, .ld-floating, .ld-modal-wrap, .ld-modal, .ld-toast { transition: none !important; animation: none !important; }
 }

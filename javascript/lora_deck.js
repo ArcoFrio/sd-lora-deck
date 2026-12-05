@@ -42,6 +42,7 @@
         lines: !!store.get("lines", false),  // Organize tags (off: a click adds at the end of the prompt, as the WebUI does)
         motion: store.get("motion", true) !== false,  // the short animations (Windows' "reduce motion" also stops them)
         gens: store.get("gens", true) !== false,
+        suggest: store.get("suggest", true) !== false,  // LoRAs the prompt's words point to, under the Styles row
         cardPic: clamp(Number(store.get("cardPic", 256)) || 256, 140, 520),
         dlg: (() => { const v = store.get("dlg", {}); return v && typeof v === "object" ? v : {}; })(),  // the details' sizes, per view  // the card in Edit card, px wide (the WebUI's is 256)  // a LoRA without a preview shows the first picture made with it (nothing saved)
         shape: ["hex", "octa", "card"].includes(store.get("shape", "hex")) ? store.get("shape", "hex") : "hex",
@@ -104,6 +105,7 @@
         cube: '<path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>',
         trash: '<path d="M4.5 7h15M10 7V4.8h4V7M6.5 7l.9 12.2c.1.9.8 1.6 1.7 1.6h5.8c.9 0 1.6-.7 1.7-1.6L17.5 7"/><path d="M10 11v6M14 11v6"/>',
         move: '<path d="M12 3.5v17M3.5 12h17M12 3.5 9.5 6M12 3.5 14.5 6M12 20.5 9.5 18M12 20.5l2.5-2.5M3.5 12 6 9.5M3.5 12 6 14.5M20.5 12 18 9.5M20.5 12 18 14.5"/>',
+        bulb: '<path d="M9 18.5h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2v.5h5v-.5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z"/>',
     };
     const ic = (name, cls) => `<svg class="ld-i${cls ? " " + cls : ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 
@@ -635,6 +637,7 @@
             })
             .then((res) => {
                 data.items = (res.items || []).map(prepare);
+                data.rev = (data.rev || 0) + 1;
                 data.by = new Map(data.items.map((it) => [it.name, it]));
                 data.byAlias = new Map(data.items.map((it) => [it.alias, it]));
                 data.meta = res;
@@ -665,6 +668,7 @@
                 const i = data.items.findIndex((x) => x.name === it.name);
                 if (i >= 0) data.items[i] = it;
                 else data.items.push(it);
+                data.rev = (data.rev || 0) + 1;
                 data.by.set(it.name, it);
                 data.byAlias.set(it.alias, it);
                 Object.values(decks).forEach((d) => {
@@ -964,6 +968,7 @@
             b.setAttribute("aria-checked", String(on));
         });
         d.root.style.setProperty("--ld-size", prefs.size + "px");
+        Object.values(sugs).forEach((s) => s.wrap.classList.toggle("ld-blur", prefs.blur));
         document.documentElement.classList.toggle("ld-still", !motionOn());
     }
     // Hexagons sit in a honeycomb of long and short rows: a row of N, then a row of N-1 sitting in its gaps (half a card
@@ -1145,6 +1150,7 @@
           ${row("act", "Activation text under the cards", "A line of what a click adds", "lines")}
           ${row("lines", "Organize tags", "One line per kind of tag: LoRA tags on line 1, activation text on lines 2 to 6, empty lines added", "list")}
           ${row("gens", "Gens as previews", "A LoRA without a preview shows the first picture made with it, from the WebUI's output folders (nothing is saved)", "image")}
+          ${row("suggest", "Suggestions from the prompt", "Under the Styles row: LoRAs whose name or trigger words are in the prompt, for the UI Preset's model", "bulb")}
           <div class="ld-sep"></div>
           ${row("motion", "Animations", "Short moves when the cards change, a LoRA is added or a weight changes", "spark")}
           <div class="ld-sep"></div>
@@ -1162,6 +1168,9 @@
             } else if (k === "gens") {
                 applyGens();
                 toast(prefs.gens ? "LoRAs without a preview show their first gen" : "Gens as previews: off");
+            } else if (k === "suggest") {
+                suggestTick(true);
+                toast(prefs.suggest ? "Suggestions from the prompt: on" : "Suggestions from the prompt: off");
             } else everyDeck(paintToolbar);
         });
         placeFloating(m, anchor, "end");
@@ -1877,7 +1886,8 @@
             } else renderAll(d);
         });
     }
-    function openChooser(d, it, card) {
+    // only: what of the picked text to add (a suggestion leaves out the tags the prompt has already)
+    function openChooser(d, it, card, only) {
         closeFloating();
         const ch = it._choices;
         const box = el("div", "ld-chooser ld-floating");
@@ -1894,7 +1904,7 @@
           ${ch.shared ? `<div class="ld-ch-foot" title="${esc(ch.shared)}">Always added: <span>${esc(ch.shared)}</span></div>` : ""}`;
         const pick = (i) => {
             box.remove();
-            addLora(d.tab, it, ch.compose(i));
+            addLora(d.tab, it, only ? only(ch.compose(i)) : ch.compose(i));
             added(d, it, card);
             toast(i >= 0 ? `Added ${it._title}: ${ch.options[i].split(",")[0]}` : `Added ${it._title}`);
             card.focus();
@@ -3007,8 +3017,264 @@
         b.title = on ? "Favourite (click to remove)" : "Add to favourites";
     }
 
+    // --- suggestions: LoRAs the prompt's words point to, in a box under the Styles row (above the preview) ----------
+    // A LoRA's keywords are the words of its file name and alias, its one-word triggers (its card's made-up tags, its
+    // Civitai trigger words) and its longer triggers whole: one of them must be in the prompt (one word of an outfit's
+    // "black bra strap" doesn't do). The real booru tags of its activation text only rank it (a character's "yellow
+    // eyes" alone suggests nothing). A word many LoRAs share counts less, and one in more than 1 of
+    // 12 LoRAs ("nikke") never suggests on its own. A whole trigger or name in the prompt ("null clothing") puts its LoRA
+    // first. Only LoRAs for the UI Preset's model that aren't in the prompt yet show; the ✕ on one hides it until reload.
+    const SUGGEST_MAX = 12;
+    const GENERIC_WORDS = ("anima illustrious ilxl noob noobai pony pdxl ixl xl sdxl sd sd15 flux qwen wan lora loras lycoris locon lokr " +
+        "concept concepts style styles artist artists richy version final epoch base model dim alpha rank steps noxattn low high " +
+        "noise the and for with from into").split(" ");
+    // a light stemmer: "nipples" and "nipple", "pushed" and "push", "clothes" and "clothing" meet
+    function stem(w) {
+        if (w.length > 4 && w.endsWith("ies")) w = w.slice(0, -3) + "y";
+        else if (w.length > 4 && /(ss|x|ch|sh)es$/.test(w)) w = w.slice(0, -2);
+        else if (w.length > 3 && /[^s]s$/.test(w)) w = w.slice(0, -1);
+        if (w.length > 5 && w.endsWith("ed")) w = w.slice(0, -2);
+        else if (w.length > 6 && w.endsWith("ing")) w = w.slice(0, -3);
+        if (w.length > 4 && w.endsWith("e")) w = w.slice(0, -1);
+        return w;
+    }
+    const GENERIC = new Set(GENERIC_WORDS.flatMap((w) => [w, stem(w)]));
+    // "(Null_Clothing:1.2)" -> "null clothing"; "anis \(nikke\)" -> "anis nikke"
+    const cleanTag = (s) => String(s || "").toLowerCase().replace(/\\([()[\]])/g, "$1").replace(/:\s*-?[\d.]+\s*[)\]]*\s*$/, "")
+        .replace(/[()[\]{}]/g, " ").replace(/_/g, " ").replace(/\s+/g, " ").trim();
+    // [[stem, word], ...]: a text's words of 3 letters or more, without numbers, versions or generic words
+    function stems(text) {
+        const out = [];
+        for (const w of cleanTag(text).split(/[^a-z0-9]+/)) {
+            if (w.length < 3 || /^(\d|v\d|ep?\d)/.test(w)) continue;
+            const st = stem(w);
+            if (!GENERIC.has(w) && !GENERIC.has(st)) out.push([st, w]);
+        }
+        return out;
+    }
+    // "[ANIMA]_Concept_HalfInvertedNipplesV2" -> "Concept Half Inverted Nipples V2"
+    const nameText = (s) => String(s || "").replace(/^\[[^\]]*\]_?/, "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2");
+    let sugIndex = null;
+    function suggestIndex() {
+        if (sugIndex && sugIndex.rev === data.rev) return sugIndex;
+        const dfW = new Map(), dfP = new Map();
+        const bump = (m, k) => m.set(k, (m.get(k) || 0) + 1);
+        const entries = data.items.map((it) => {
+            const act = String(it.activation || "").replace(/\|\|/g, ",");
+            // triggers: its card's made-up tags (when the WebUI has the booru tag lists; else the activation's first line)
+            // that are one word ("anisdefault"), on the first line, or the first tag of a "||" choice (a character's choice
+            // is a whole outfit: "rapidefault, white beret, see-through, ..."); a made-up tag further down is a look
+            // ("light brown hair" isn't a booru tag, and several characters have it), so it only ranks
+            const lead = new Set();
+            String(it.activation || "").split("\n")[0].split("||")
+                .forEach((seg, k) => (k ? tagsOf(seg).slice(0, 1) : tagsOf(seg)).forEach((t) => lead.add(compact(cleanTag(t)))));
+            if (it._choices) it._choices.options.forEach((o) => lead.add(compact(cleanTag(tagsOf(o)[0]))));
+            const made = (Array.isArray(it.made_up) ? it.made_up : tagsOf(act.split("\n")[0])).map(cleanTag).filter(Boolean);
+            const civ = (it.trained_words || []).map((w) => cleanTag(tagsOf(w)[0])).filter(Boolean);  // a list: its first tag
+            const trig = [...made.filter((t) => /^[a-z0-9]+$/.test(t) || lead.has(compact(t))), ...civ];
+            const name = new Map(stems(nameText(it.name)));
+            if (it.alias && it.alias !== it.name) stems(nameText(it.alias)).forEach(([st, w]) => name.set(st, w));
+            const strong = new Map(name);
+            trig.forEach((t) => {
+                const ws = stems(t);
+                if (ws.length === 1 && /^[a-z0-9]+$/.test(t)) strong.set(ws[0][0], ws[0][1]);
+            });
+            const phrases = new Map();  // compact form -> as written
+            trig.forEach((t) => {
+                const c = compact(t);
+                if (c.length >= 3) phrases.set(c, t);
+            });
+            // its name whole, as the title says it and without its version ("Adhesive Bra V6": "adhesive bra")
+            const words = stems(nameText(it.name)).map(([, w]) => w).join(" ");
+            for (const t of [it._title.toLowerCase(), words]) {
+                const c = compact(t);
+                if (c.length >= 4 && !phrases.has(c)) phrases.set(c, t);
+            }
+            const real = new Map();
+            tagsOf(act.replace(/\n/g, ",")).map(cleanTag).forEach((t) => {
+                const c = compact(t);
+                if (c.length >= 3 && !phrases.has(c)) real.set(c, t);
+            });
+            strong.forEach((_, st) => bump(dfW, st));
+            phrases.forEach((_, c) => bump(dfP, c));
+            real.forEach((_, c) => bump(dfP, c));
+            return { it, name, strong, phrases, real };
+        });
+        sugIndex = { rev: data.rev, entries, dfW, dfP, n: data.items.length };
+        return sugIndex;
+    }
+    const sugHidden = new Set();
+    // [{it, score, whole, why}], best first
+    function suggestFor(prompt) {
+        const idx = suggestIndex();
+        const tags = tagsOf(prompt.replace(/<[^>]*>/g, ",").replace(/\n|\|\|/g, ",")).map(cleanTag).filter(Boolean);
+        if (!tags.length) return [];
+        const words = new Map();  // stem -> the prompt's own word
+        tags.forEach((t) => stems(t).forEach(([st, w]) => { if (!words.has(st)) words.set(st, w); }));
+        const comp = new Set(tags.map(compact));
+        const { on } = inPrompt(prompt);
+        const preset = currentPreset();
+        const n = idx.n, common = Math.max(3, n / 12);
+        const idf = (df) => Math.log(1 + n / Math.max(1, df || 1));
+        const out = [];
+        for (const e of idx.entries) {
+            const it = e.it;
+            if (on.has(it.name) || sugHidden.has(it.name) || !fitsPreset(it, preset)) continue;
+            let score = 0, strong = false, whole = false;
+            const why = [];
+            e.phrases.forEach((txt, c) => {
+                if (!comp.has(c)) return;
+                score += 10 * idf(idx.dfP.get(c));
+                strong = whole = true;
+                why.push(txt);
+            });
+            e.strong.forEach((_, st) => {
+                if (!words.has(st)) return;
+                const df = idx.dfW.get(st);
+                if (df <= common) {
+                    score += 3 * idf(df);
+                    strong = true;
+                } else score += idf(df);
+                const w = words.get(st);
+                if (!why.some((x) => x.includes(w))) why.push(w);
+            });
+            if (!strong) continue;
+            e.real.forEach((_, c) => { if (comp.has(c)) score += 1.5 * idf(idx.dfP.get(c)); });
+            // "nipples" alone fits "Nipple Color" (half its name) better than "Half Inverted Nipples" (a third)
+            if (e.name.size && !whole) {
+                let hit = 0;
+                e.name.forEach((_, st) => { if (words.has(st)) hit++; });
+                score *= 0.6 + (0.4 * hit) / e.name.size;
+            }
+            out.push({ it, score, whole, why });
+        }
+        out.sort((a, b) => b.score - a.score || a.it._title.localeCompare(b.it._title));
+        return out.slice(0, SUGGEST_MAX);
+    }
+    const sugs = {};
+    function mountSuggest(tab) {
+        const row = app().querySelector(`#${tab}_styles_row`);
+        if (!row) return null;
+        const wrap = el("div", "ld-suggest");
+        wrap.hidden = true;
+        wrap.innerHTML = `<div class="ld-sgbox" role="group" aria-label="LoRAs the prompt suggests">
+            <span class="ld-sglabel" role="img" aria-label="Suggested LoRAs" title="Suggested LoRAs: their name or trigger words are in the prompt, and they're for the UI Preset's model (the ⋯ menu in the Lora tab turns this off)">${ic("bulb")}</span></div>`;
+        row.insertAdjacentElement("afterend", wrap);
+        const s = { tab, row, wrap, list: wrap.querySelector(".ld-sgbox"), key: null, sig: null, chips: new Map() };
+        const target = (e) => {
+            const chip = e.target.closest(".ld-sgchip");
+            return [chip, chip && data.by.get(chip.dataset.name)];
+        };
+        wrap.addEventListener("click", (e) => {
+            const [chip, it] = target(e);
+            if (!it) return;
+            e.preventDefault();
+            if (e.target.closest('[data-act="hide"]')) return hideSuggestion(it);
+            pickSuggestion(s, it, chip, e.ctrlKey || e.metaKey || e.altKey);
+        });
+        wrap.addEventListener("keydown", (e) => {
+            const [chip, it] = target(e);
+            if (!it || e.target !== chip) return;
+            if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                pickSuggestion(s, it, chip, e.ctrlKey || e.metaKey || e.altKey);
+            } else if (e.key === "Delete" || e.key === "Backspace") {
+                e.preventDefault();
+                hideSuggestion(it);
+            }
+        });
+        sugs[tab] = s;
+        return s;
+    }
+    function pickSuggestion(s, it, chip, details) {
+        const d = decks[s.tab];
+        if (details && d) {
+            readPrompt(d);
+            return openInfo(s.tab, it);
+        }
+        const now = () => { const b = promptBox(s.tab); return b ? b.value : ""; };
+        const ch = it._choices;
+        // one of its choices in the prompt already ("nipple pushed in"): that one, without asking
+        const i = ch ? ch.options.findIndex((o) => tagsOf(o).length && !notIn(now(), o)) : -1;
+        if (ch && i < 0) return openChooser(d || { tab: s.tab }, it, chip, (text) => notIn(now(), text));
+        addLora(s.tab, it, notIn(now(), ch ? ch.compose(i) : it.activation.trim()));
+        added(d || { tab: s.tab }, it, chip);
+        toast(ch ? `Added ${it._title}: ${ch.options[i].split(",")[0]}` : `Added ${it._title}`);
+    }
+    // its activation text without the tags the prompt has already (what made it a suggestion, often), line by line
+    function notIn(prompt, act) {
+        const have = new Set(tagsOf(prompt.replace(/<[^>]*>/g, ",").replace(/\n/g, ",")).map((t) => compact(cleanTag(t))));
+        return act.split("\n").map((line) => {
+            const rest = tagsOf(line).filter((t) => !have.has(compact(cleanTag(t))));
+            return rest.length ? rest.join(", ") + (/,\s*$/.test(line) ? "," : "") : "";
+        }).filter(Boolean).join("\n");
+    }
+    function hideSuggestion(it) {
+        sugHidden.add(it.name);
+        suggestTick();
+        toast(`Not suggesting ${it._title} until the page reloads`);
+    }
+    function renderSuggest(s, list) {
+        const sig = list.map((x) => `${x.it.name}:${x.whole ? 1 : 0}:${x.why.join("/")}`).join("|");
+        if (sig === s.sig) return;
+        s.sig = sig;
+        s.wrap.hidden = !list.length;
+        s.wrap.classList.toggle("ld-blur", prefs.blur);
+        const keep = new Map();
+        const label = s.list.firstElementChild;
+        list.forEach(({ it, whole, why }, i) => {
+            let chip = s.chips.get(it.name);
+            const fresh = !chip;
+            if (fresh) {
+                chip = el("div", "ld-sgchip");
+                chip.dataset.name = it.name;
+                chip.tabIndex = 0;
+                chip.setAttribute("role", "button");
+            }
+            const pic = it.preview && !isVideo(it) ? `<img src="${thumbUrl(it, 160)}" alt="" loading="lazy">` : `<span>${esc(it._title.slice(0, 1))}</span>`;
+            const html = `<span class="ld-tpic">${pic}</span><span class="ld-sgtext"><b>${esc(it._title)}</b><small>${esc(why.join(", "))}</small></span>
+              <button type="button" class="ld-btn ld-tx" data-act="hide" tabindex="-1" title="Not now (hidden until the page reloads)" aria-label="Don't suggest it">${ic("x")}</button>`;
+            if (chip._html !== html) {
+                chip.innerHTML = html;
+                chip._html = html;
+            }
+            chip.classList.toggle("ld-whole", whole);
+            chip.title = `${it._title} (${it.folder || "no folder"})\nIn the prompt: ${why.join(", ")}\n` +
+                `Click: add it${it._choices ? " (with the choice the prompt has, else pick one)" : ""}; tags already in the prompt aren't added twice. ` +
+                "Ctrl+click: its details. Delete: don't suggest it.";
+            chip.setAttribute("aria-label", `Add ${it._title}`);
+            keep.set(it.name, chip);
+            const at = s.list.children[i + 1] || null;  // after the label
+            if (at !== chip) s.list.insertBefore(chip, at);
+            if (fresh && motionOn()) chip.animate([{ opacity: 0, transform: "translateY(4px) scale(.96)" }, { opacity: 1, transform: "none" }], { duration: 180, easing: EASE });
+        });
+        s.chips.forEach((chip, name) => { if (!keep.has(name)) chip.remove(); });
+        s.chips = keep;
+        if (label !== s.list.firstElementChild) s.list.prepend(label);
+    }
+    function suggestTick(force) {
+        for (const tab of TABS) {
+            const s = sugs[tab] || mountSuggest(tab);
+            if (!s) continue;
+            if (force) s.key = s.sig = null;
+            if (!prefs.suggest || !data.ready) {
+                s.wrap.hidden = true;
+                s.key = s.sig = null;
+                continue;
+            }
+            if (!s.row.offsetParent) continue;  // its tab isn't open: worked out when it is
+            const box = promptBox(tab);
+            const p = box ? box.value : "";
+            const key = `${data.rev}\u0001${currentPreset()}\u0001${sugHidden.size}\u0001${p}`;
+            if (key === s.key) continue;
+            s.key = key;
+            renderSuggest(s, suggestFor(p));
+        }
+    }
+
     // --- start --------------------------------------------------------------------------------------------------
     function tick() {
+        suggestTick();
         everyDeck((d) => {
             if (!d.root || d.root.hidden || !d.root.offsetParent) return;
             const box = promptBox(d.tab);

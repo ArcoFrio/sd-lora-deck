@@ -80,7 +80,22 @@ The details show where it was read from.
   - **Organize tags**;
   - blur the previews;
   - rescan the LoRA folders;
-  - **⋯**: activation text under the cards, Organize tags, Gens as previews, Animations, Classic Lora tab.
+  - **⋯**: activation text under the cards, Organize tags, Gens as previews, Suggestions from the prompt, Animations,
+    Classic Lora tab.
+- **Suggestions from the prompt** (💡, under the Styles row, above the preview; on by default, off in **⋯**): LoRAs
+  whose name or trigger words are in the prompt, best first, in txt2img and img2img.
+  - A LoRA is suggested when a word of its file name, a one-word trigger (its card's made-up tags, its Civitai trigger
+    words), or a whole longer trigger from its activation text's first line or a `||` choice is in the prompt.
+    `null clothing` suggests Null Clothing, `nipples` suggests the nipple LoRAs, and `rapidefault` suggests Rapi.
+  - A whole trigger or name in the prompt puts its LoRA first, with a lit border. Words that many LoRAs share count
+    less. A word in more than 1 in 12 LoRAs (`nikke`) never suggests on its own. The other real tags of an activation
+    text only rank it, so a character's `light brown hair` alone suggests nothing.
+  - Only LoRAs for the UI Preset's model, and not in the prompt yet, are shown. Under each name, the prompt's words that
+    matched.
+  - Click one to add it as a card click would, without the tags the prompt has already. Its `||` choice already in the
+    prompt (`nipple pushed in`) is used without asking. Otherwise it asks which one.
+  - Ctrl+click opens its details. ✕ (or Delete on a focused one) stops suggesting it until the page reloads.
+  - It takes the space left beside the prompts (at least one row), and scrolls when there's more.
 - **★** marks favourites. **Favourites** and **Recent** (the last 40 added) filter the cards.
 - **Right-click a card** (or press the Menu key, or Shift+F10, on a focused card) for its menu:
   - add it to the prompt or take it out;
