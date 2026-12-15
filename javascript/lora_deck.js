@@ -106,6 +106,8 @@
         trash: '<path d="M4.5 7h15M10 7V4.8h4V7M6.5 7l.9 12.2c.1.9.8 1.6 1.7 1.6h5.8c.9 0 1.6-.7 1.7-1.6L17.5 7"/><path d="M10 11v6M14 11v6"/>',
         move: '<path d="M12 3.5v17M3.5 12h17M12 3.5 9.5 6M12 3.5 14.5 6M12 20.5 9.5 18M12 20.5l2.5-2.5M3.5 12 6 9.5M3.5 12 6 14.5M20.5 12 18 9.5M20.5 12 18 14.5"/>',
         bulb: '<path d="M9 18.5h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2v.5h5v-.5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z"/>',
+        person: '<circle cx="12" cy="8" r="3.7"/><path d="M4.8 20.2c.8-4 3.7-6.3 7.2-6.3s6.4 2.3 7.2 6.3"/>',
+        down: '<path d="m6 9.5 6 6 6-6"/>',
     };
     const ic = (name, cls) => `<svg class="ld-i${cls ? " " + cls : ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 
@@ -1886,8 +1888,9 @@
             } else renderAll(d);
         });
     }
-    // only: what of the picked text to add (a suggestion leaves out the tags the prompt has already)
-    function openChooser(d, it, card, only) {
+    // only: what of the picked text to add (a suggestion leaves out the tags the prompt has already). opt.pick(i): what a
+    // pick does instead of adding it to the prompt (an Ensemble character's rows), opt.current: the choice she has now.
+    function openChooser(d, it, card, only, opt) {
         closeFloating();
         const ch = it._choices;
         const box = el("div", "ld-chooser ld-floating");
@@ -1897,13 +1900,20 @@
             const [first, ...rest] = o.split(",").map((s) => s.trim());
             return `<b>${esc(first)}</b>${rest.length ? `<small>${esc(rest.join(", "))}</small>` : ""}`;
         };
+        const cur = opt && opt.current != null ? opt.current : null;
+        const on = (i) => (cur === i ? " on" : "");
         box.innerHTML = `
-          <div class="ld-ch-head"><span>${esc(it._title)}</span><small>pick one</small></div>
-          <div class="ld-ch-list">${ch.options.map((o, i) => `<button type="button" class="ld-ch-opt" data-i="${i}"><kbd>${i < 9 ? i + 1 : ""}</kbd><span>${label(o)}</span></button>`).join("")}
-            <button type="button" class="ld-ch-opt ld-ch-none" data-i="-1"><kbd>0</kbd><span><b>None of these</b><small>only what always goes in</small></span></button></div>
+          <div class="ld-ch-head"><span>${esc(it._title)}</span><small>${esc((opt && opt.head) || "pick one")}</small></div>
+          <div class="ld-ch-list">${ch.options.map((o, i) => `<button type="button" class="ld-ch-opt${on(i)}" data-i="${i}"><kbd>${i < 9 ? i + 1 : ""}</kbd><span>${label(o)}</span></button>`).join("")}
+            <button type="button" class="ld-ch-opt ld-ch-none${on(-1)}" data-i="-1"><kbd>0</kbd><span><b>None of these</b><small>only what always goes in</small></span></button></div>
           ${ch.shared ? `<div class="ld-ch-foot" title="${esc(ch.shared)}">Always added: <span>${esc(ch.shared)}</span></div>` : ""}`;
         const pick = (i) => {
             box.remove();
+            if (opt && opt.pick) {
+                opt.pick(i);
+                if (card.isConnected) card.focus();
+                return;
+            }
             addLora(d.tab, it, only ? only(ch.compose(i)) : ch.compose(i));
             added(d, it, card);
             toast(i >= 0 ? `Added ${it._title}: ${ch.options[i].split(",")[0]}` : `Added ${it._title}`);
@@ -1929,7 +1939,7 @@
         });
         box.querySelectorAll(".ld-ch-opt").forEach((b, i) => b.style.setProperty("--i", Math.min(i, 10)));
         placeFloating(box, card, "start");
-        const first = box.querySelector(".ld-ch-opt");
+        const first = box.querySelector(".ld-ch-opt.on") || box.querySelector(".ld-ch-opt");
         if (first) first.focus();
     }
 
@@ -3104,8 +3114,8 @@
         return sugIndex;
     }
     const sugHidden = new Set();
-    // [{it, score, whole, why}], best first
-    function suggestFor(prompt) {
+    // [{it, score, whole, why}], best first. only(it): the LoRAs that may be suggested (an Ensemble character: hers)
+    function suggestFor(prompt, only) {
         const idx = suggestIndex();
         const tags = tagsOf(prompt.replace(/<[^>]*>/g, ",").replace(/\n|\|\|/g, ",")).map(cleanTag).filter(Boolean);
         if (!tags.length) return [];
@@ -3119,7 +3129,7 @@
         const out = [];
         for (const e of idx.entries) {
             const it = e.it;
-            if (on.has(it.name) || sugHidden.has(it.name) || !fitsPreset(it, preset)) continue;
+            if (on.has(it.name) || sugHidden.has(it.name) || !fitsPreset(it, preset) || (only && !only(it))) continue;
             let score = 0, strong = false, whole = false;
             const why = [];
             e.phrases.forEach((txt, c) => {
@@ -3272,9 +3282,289 @@
         }
     }
 
+    // --- Ensemble: a Character LoRA into a character's own rows ------------------------------------------------------
+    // Ensemble (sd-ensemble) gives each character her own rows: LoRAs, Triggers, Who, Looks, Body, Outfit, Pose,
+    // Negative. A strip above her LoRAs row offers the LoRAs of a Characters folder (for the UI Preset's model): the
+    // one she has (a click changes her outfit), the ones her Name and rows point to, and All characters, a list with a
+    // search. A pick puts its tag in her LoRAs row, in place of another character's, and its activation text in her
+    // rows the way a Character LoRA's card is written, one line each: trigger, who, looks, body, outfits (one of the
+    // || choices; the one her rows have already is kept without asking). In each row the card's tags come first, in its
+    // order, then her own; none is added twice. The tags the character she had brought go (an edited one, "(thick
+    // thighs:1.3)", stays as she wrote it).
+    const ENS_ROWS = ["triggers", "who", "looks", "body", "outfit"];
+    const ENS_BY_LINE = { 1: "triggers", 2: "who", 3: "looks", 4: "body", 5: "outfit" };  // Organize tags' lines
+    const ENS_MAX = 4;  // Ensemble's MAX_CHARACTERS
+    const isCharacter = (it) => it.folder.split("/").some((s) => /^characters?$/i.test(s));
+    const ensBox = (tab, n, key) => app().querySelector(`#ensemble_${tab}_c${n}_${key} textarea, #ensemble_${tab}_c${n}_${key} input`);
+    const seriesOf = (it) => it.folder.split("/").pop();
+    // her rows' text, one line each, for choice i (-1: none); the choice's line stays, empty, so the lines still count
+    function ensLines(it, i) {
+        const lines = String(it.activation || "").replace(/\r/g, "").trim().split("\n");
+        const ch = it._choices;
+        if (ch) {
+            const li = lines.findIndex((l) => l.includes("||"));
+            if (li >= 0) lines[li] = [ch.prefix, i >= 0 ? ch.options[i] : ""].filter(Boolean).join(", ");
+        }
+        return lines;
+    }
+    // {row: [tags]}: a Character LoRA's card is written in the rows' order, one line each (its second line is "1girl"
+    // or "1boy"; a werewolf's has no outfit line); other cards go by Organize tags' meanings
+    function ensSplit(it, i) {
+        const out = {};
+        const add = (k, tags) => { if (tags.length) (out[k] = out[k] || []).push(...tags); };
+        const lines = ensLines(it, i);
+        if (lines.length >= 2 && lines.length <= ENS_ROWS.length && tagsOf(lines[1]).some(isWho)) lines.forEach((l, k) => add(ENS_ROWS[k], tagsOf(l)));
+        else placed(lines.join("\n"), it).forEach(([n, tg]) => add(ENS_BY_LINE[n] || "pose", [tg]));
+        if (it.negative && it.negative.trim()) add("negative", tagsOf(it.negative.replace(/\n/g, ",")));
+        return out;
+    }
+    // {row: Set}: every tag it can have brought, whatever outfit
+    function ensAll(it) {
+        const out = {};
+        const n = it._choices ? it._choices.options.length : 0;
+        for (let i = -1; i < n; i++) {
+            Object.entries(ensSplit(it, i)).forEach(([k, tags]) => tags.forEach((t) => (out[k] = out[k] || new Set()).add(normTag(t))));
+        }
+        return out;
+    }
+    const ensValue = (tab, n, key) => { const b = ensBox(tab, n, key); return b ? b.value : ""; };
+    // the Character LoRA in her LoRAs row
+    function ensCurrent(tab, n) {
+        for (const m of ensValue(tab, n, "loras").matchAll(/<lora:([^:>]+):[^>]*>/g)) {
+            const it = data.byAlias.get(m[1]) || data.by.get(m[1]);
+            if (it && isCharacter(it)) return it;
+        }
+        return null;
+    }
+    // the choice her rows have: its first tag (the outfit's trigger, "anisdefault") is in one of them
+    function ensChoice(tab, n, it) {
+        const ch = it._choices;
+        if (!ch) return null;
+        const have = new Set(ENS_ROWS.concat("pose").flatMap((k) => tagsOf(ensValue(tab, n, k).replace(/\n/g, ","))).map((t) => compact(cleanTag(t))));
+        const i = ch.options.findIndex((o) => { const t = tagsOf(o)[0]; return t && have.has(compact(cleanTag(t))); });
+        return i >= 0 ? i : null;
+    }
+    const isWho = (t) => /^\d+(girl|boy|other)s?$/.test(compact(cleanTag(t)));
+    function rowAdd(value, tags) {
+        const seen = new Set(tagsOf(value.replace(/\n/g, ",")).map((t) => compact(cleanTag(t))));
+        const add = tags.filter((t) => {
+            const c = compact(cleanTag(t));
+            if (!c || seen.has(c)) return false;
+            seen.add(c);
+            return true;
+        });
+        if (!add.length) return value;
+        const base = value.replace(/[\s,]+$/, "");
+        return (base ? base + ", " : "") + add.join(", ");
+    }
+    function ensSet(box, value) {
+        if (box && box.value !== value) write(box, value);
+    }
+    // puts it (choice i) in character n's rows; null: takes her Character LoRA out
+    function ensFill(tab, n, it, i) {
+        const lb = ensBox(tab, n, "loras");
+        if (!lb) return;
+        const old = ensCurrent(tab, n);
+        const next = it ? ensSplit(it, i) : {};
+        let loras = lb.value;
+        if (old && old !== it) {
+            const m = findTag(loras, old);
+            if (m) loras = (cutOnce(loras, m[0]) ?? loras).replace(/^[\s,]+|[\s,]+$/g, "");
+        }
+        if (it && !findTag(loras, it)) {
+            const tag = `<lora:${it.alias}:${fmtW(weightOf(it))}>`;
+            loras = loras.trim() ? loras.replace(/\s+$/, "") + " " + tag : tag;
+        }
+        ensSet(lb, loras);
+        // each row: the card's tags in its order, then her own; what the one she had brought goes (all its outfits)
+        const was = old ? ensAll(old) : {};
+        new Set([...Object.keys(was), ...Object.keys(next)]).forEach((k) => {
+            const b = ensBox(tab, n, k);
+            if (!b) return;
+            const gone = was[k] || new Set();
+            let own = tagsOf(b.value.replace(/\n/g, ",")).filter((t) => !gone.has(normTag(t)));
+            // Who: a LoRA's 1boy takes the place of the row's 1girl (the row starts as 1girl)
+            if (k === "who" && (next.who || []).some(isWho)) own = own.filter((t) => !isWho(t));
+            const mine = new Set(own.map((t) => compact(cleanTag(t))));  // her "(thick thighs:1.3)" stays as she wrote it
+            const v = rowAdd((next[k] || []).filter((t) => !mine.has(compact(cleanTag(t)))).join(", "), own);
+            ensSet(b, k === "who" && !v ? "1girl" : v);  // Ensemble's own start
+        });
+        const nb = ensBox(tab, n, "name");
+        if (!it) {
+            if (old && nb && nb.value.trim() === old._title) ensSet(nb, "");
+            return toast(`Character ${n}: ${old ? old._title + " taken out" : "no Character LoRA"}`);
+        }
+        if (nb && (!nb.value.trim() || (old && nb.value.trim() === old._title))) ensSet(nb, it._title);
+        const on = app().querySelector(`#ensemble_${tab}_c${n}_enabled input[type="checkbox"]`);
+        if (on && !on.checked) on.click();
+        recent = [it.name, ...recent.filter((x) => x !== it.name)].slice(0, 40);
+        store.set("recent", recent);
+        const outfit = it._choices && i >= 0 ? `: ${tagsOf(it._choices.options[i])[0]}` : "";
+        toast(`Character ${n}: ${it._title}${outfit}`);
+    }
+    // a click on a character: her outfit from her rows when they name one of its outfits, else the chooser (ask: always)
+    function ensPick(s, it, anchor, ask) {
+        const ch = it._choices;
+        if (!ch) return ensFill(s.tab, s.n, it, -1);
+        const cur = ensChoice(s.tab, s.n, it);
+        if (cur != null && !ask) return ensFill(s.tab, s.n, it, cur);
+        openChooser({ tab: s.tab }, it, anchor, null, {
+            head: `outfit for character ${s.n}`,
+            current: ask && ensCurrent(s.tab, s.n) === it ? (cur == null ? -1 : cur) : cur,
+            pick: (i) => ensFill(s.tab, s.n, it, i),
+        });
+    }
+    const ensPic = (it) => `<span class="ld-tpic">${it.preview && !isVideo(it) ? `<img src="${thumbUrl(it, 160)}" alt="" loading="lazy">` : esc(it._title.slice(0, 1))}</span>`;
+    // All characters: the Characters folders' LoRAs for the UI Preset's model, with a search
+    function ensPicker(s, anchor) {
+        closeFloating();
+        const preset = currentPreset();
+        const all = data.items.filter((it) => isCharacter(it) && fitsPreset(it, preset))
+            .sort((a, b) => seriesOf(a).localeCompare(seriesOf(b), undefined, { sensitivity: "base" }) || a._title.localeCompare(b._title, undefined, { numeric: true }));
+        const cur = ensCurrent(s.tab, s.n);
+        const box = el("div", "ld-chooser ld-floating ld-enspick");
+        box.setAttribute("role", "dialog");
+        box.setAttribute("aria-label", `Character LoRA for character ${s.n}`);
+        box.innerHTML = `<div class="ld-ch-head"><span>Character ${s.n}</span><small>${all.length} character LoRAs</small></div>
+          <label class="ld-search ld-ep-search">${ic("search")}<input type="search" placeholder="Name, series or trigger" aria-label="Find a character" autocomplete="off" spellcheck="false"></label>
+          <div class="ld-ch-list">${all.map((it, i) => `<button type="button" class="ld-ch-opt ld-ep-opt${it === cur ? " on" : ""}" data-name="${esc(it.name)}" style="--i:${Math.min(i, 10)}">
+            ${ensPic(it)}<span><b>${esc(it._title)}</b><small>${esc(seriesOf(it))}${it._choices ? ` · ${it._choices.options.length} outfits` : ""}</small></span></button>`).join("")}
+            <div class="ld-ep-none" hidden>No character matches.</div></div>`;
+        if (prefs.blur) box.classList.add("ld-blur");
+        const input = box.querySelector("input");
+        const opts = [...box.querySelectorAll(".ld-ep-opt")];
+        const words = new Map(all.map((it) => [it.name, compact(`${it._title} ${it.folder} ${tagsOf(String(it.activation || "").split("\n")[0])[0] || ""}`)]));
+        const shown = () => opts.filter((b) => !b.hidden);
+        input.addEventListener("input", () => {
+            const q = compact(input.value);
+            opts.forEach((b) => { b.hidden = !!q && !words.get(b.dataset.name).includes(q); });
+            box.querySelector(".ld-ep-none").hidden = shown().length > 0;
+            box.querySelector(".ld-ch-list").scrollTop = 0;
+        });
+        const go = (b) => {
+            const it = data.by.get(b.dataset.name);
+            box.remove();
+            if (it) ensPick(s, it, anchor, false);
+        };
+        box.addEventListener("click", (e) => {
+            const b = e.target.closest(".ld-ep-opt");
+            if (b) go(b);
+        });
+        box.addEventListener("keydown", (e) => {
+            const list = shown();
+            const i = list.indexOf(document.activeElement);
+            if (e.key === "Escape") {
+                box.remove();
+                anchor.focus();
+            } else if (e.key === "Enter" && e.target === input && list.length) {
+                e.preventDefault();
+                go(list[0]);
+            } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                const j = e.key === "ArrowDown" ? i + 1 : i - 1;
+                if (j < 0) input.focus();
+                else if (list.length) list[clamp(j, 0, list.length - 1)].focus();
+            }
+        });
+        placeFloating(box, anchor, "end");
+        input.focus();
+        const on = box.querySelector(".ld-ep-opt.on");
+        if (on) on.scrollIntoView({ block: "nearest" });
+    }
+    const ens = {};
+    function ensMount(tab, n) {
+        const row = app().querySelector(`#ensemble_${tab}_c${n}_loras`);
+        if (!row) return null;
+        let s = ens[`${tab}:${n}`];
+        if (s && s.strip.isConnected && s.strip.nextElementSibling === row) return s;
+        if (s) s.strip.remove();
+        const strip = el("div", "ld-ensg");
+        strip.hidden = true;
+        strip.setAttribute("role", "group");
+        strip.setAttribute("aria-label", `Character LoRA for character ${n} (LoRA Deck)`);
+        row.insertAdjacentElement("beforebegin", strip);
+        s = { tab, n, row, strip, key: null };
+        const act = (e) => {
+            const all = e.target.closest(".ld-ensg-all");
+            if (all) return ensPicker(s, all);
+            const chip = e.target.closest(".ld-sgchip");
+            const it = chip && data.by.get(chip.dataset.name);
+            if (!it) return;
+            e.preventDefault();
+            if (e.target.closest('[data-act="out"]')) return ensFill(tab, n, null);
+            if (e.ctrlKey || e.metaKey || e.altKey) {
+                if (decks[tab]) readPrompt(decks[tab]);
+                return openInfo(tab, it);
+            }
+            const mine = chip.classList.contains("ld-cur");
+            if (mine && !it._choices) return toast(`${it._title} has no outfits to pick from`);
+            ensPick(s, it, chip, mine);
+        };
+        strip.addEventListener("click", act);
+        strip.addEventListener("keydown", (e) => {
+            if (!e.target.classList.contains("ld-sgchip")) return;
+            if (e.key === "Enter" || e.key === " ") act(e);
+            else if ((e.key === "Delete" || e.key === "Backspace") && e.target.classList.contains("ld-cur")) {
+                e.preventDefault();
+                ensFill(tab, n, null);
+            }
+        });
+        ens[`${tab}:${n}`] = s;
+        return s;
+    }
+    function ensRender(s) {
+        const preset = currentPreset();
+        const cur = ensCurrent(s.tab, s.n);
+        const any = data.items.some((it) => isCharacter(it) && fitsPreset(it, preset));
+        s.strip.hidden = !any && !cur;
+        if (s.strip.hidden) return;
+        // her words: the Name, Triggers, Looks and Outfit rows (and the LoRAs row: the one she has isn't suggested)
+        const text = ["loras", "name", "triggers", "looks", "outfit"].map((k) => ensValue(s.tab, s.n, k)).join(",");
+        const list = suggestFor(text, isCharacter).filter((x) => x.it !== cur).slice(0, 4);
+        const chip = (it, cls, sub, tip, extra) => `<div class="ld-sgchip${cls}" role="button" tabindex="0" data-name="${esc(it.name)}" title="${esc(tip)}">
+            ${ensPic(it)}<span class="ld-sgtext"><b>${esc(it._title)}</b><small>${esc(sub)}</small></span>${extra || ""}</div>`;
+        let html = `<span class="ld-traylabel" title="LoRA Deck: the LoRAs of your Characters folders, for this character's own rows">${ic("person")}<span>Character LoRA</span></span>`;
+        if (cur) {
+            const i = ensChoice(s.tab, s.n, cur);
+            const sub = cur._choices ? (i != null ? tagsOf(cur._choices.options[i])[0] : "no outfit") : seriesOf(cur);
+            html += chip(cur, " ld-cur", sub, `${cur._title} (${cur.folder})\nClick: ${cur._choices ? "change her outfit" : "no outfits to pick"}. Ctrl+click: its details. Delete or ✕: take it and its tags out of her rows.`,
+                `${cur._choices ? `<span class="ld-ens-down">${ic("down")}</span>` : ""}<button type="button" class="ld-btn ld-tx" data-act="out" tabindex="-1" title="Take her Character LoRA out (and its tags)" aria-label="Take ${esc(cur._title)} out">${ic("x")}</button>`);
+        }
+        list.forEach(({ it, whole, why }) => {
+            html += chip(it, whole ? " ld-whole" : "", why.join(", "),
+                `${it._title} (${it.folder})\nHer rows say: ${why.join(", ")}\nClick: ${cur ? `in place of ${cur._title}` : "fill her rows with it"}${it._choices ? " (the outfit her rows name, else pick one)" : ""}. Ctrl+click: its details.`);
+        });
+        html += `<button type="button" class="ld-pill ld-sm ld-ensg-all" title="Every Character LoRA for the UI Preset's model">${ic("search")}<span>All characters</span></button>`;
+        if (html !== s.html) {
+            const focused = s.strip.contains(document.activeElement) ? document.activeElement.dataset.name || (document.activeElement.classList.contains("ld-ensg-all") ? "\u0001all" : null) : null;
+            s.strip.innerHTML = html;
+            s.html = html;
+            if (focused) {
+                const again = focused === "\u0001all" ? s.strip.querySelector(".ld-ensg-all") : s.strip.querySelector(`.ld-sgchip[data-name="${CSS.escape(focused)}"]`);
+                if (again) again.focus();
+            }
+        }
+        s.strip.classList.toggle("ld-blur", prefs.blur);
+    }
+    function ensTick() {
+        if (!data.ready) return;
+        for (const tab of TABS) {
+            for (let n = 1; n <= ENS_MAX; n++) {
+                const s = ensMount(tab, n);
+                if (!s) break;  // no Ensemble, or fewer characters
+                if (!s.row.offsetParent) continue;  // its panel or tab is closed: worked out when it opens
+                const key = [data.rev, currentPreset(), prefs.blur, ...["loras", "name", "triggers", "looks", "outfit", "body", "pose"].map((k) => ensValue(tab, n, k))].join("\u0001");
+                if (key === s.key) continue;
+                s.key = key;
+                ensRender(s);
+            }
+        }
+    }
+
     // --- start --------------------------------------------------------------------------------------------------
     function tick() {
         suggestTick();
+        ensTick();
         everyDeck((d) => {
             if (!d.root || d.root.hidden || !d.root.offsetParent) return;
             const box = promptBox(d.tab);

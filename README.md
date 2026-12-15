@@ -96,6 +96,19 @@ The details show where it was read from.
     prompt (`nipple pushed in`) is used without asking. Otherwise it asks which one.
   - Ctrl+click opens its details. ✕ (or Delete on a focused one) stops suggesting it until the page reloads.
   - It takes the space left beside the prompts (at least one row), and scrolls when there's more.
+- **Ensemble's characters** (with the Ensemble extension): a **Character LoRA** strip above each character's LoRAs row,
+  for the LoRAs in a `Characters` folder (`Anima/Character/NIKKE`...) made for the UI Preset's model.
+  - It shows the one she has, with her outfit, the ones her Name, Triggers, Looks and Outfit rows point to (`Anis` in
+    Name suggests Anis), and **All characters**: every Character LoRA, with a search by name, series or trigger.
+  - A click fills her rows from the card. Its tag goes in her LoRAs row, in place of another character's. The card's
+    lines go in her rows in your template's order (trigger, who, looks, body, outfit); a card written another way
+    goes by Organize tags' meanings. A `1boy` takes the place of the row's `1girl`. An empty Name gets the
+    character's, and **In the picture** is ticked.
+  - A character with outfits (`||`) asks which one, unless her rows already name one of them (`anisdefault`). A click
+    on the one she has changes the outfit: the old outfit's tags go and the new ones come first.
+  - Her own tags stay, after the card's, and none is added twice; one she edited (`(thick thighs:1.3)`) stays as she
+    wrote it. Changing the character takes the old one's tags out. ✕ on hers (or Delete) takes it and its tags out.
+  - Ctrl+click opens a character's details.
 - **★** marks favourites. **Favourites** and **Recent** (the last 40 added) filter the cards.
 - **Right-click a card** (or press the Menu key, or Shift+F10, on a focused card) for its menu:
   - add it to the prompt or take it out;
