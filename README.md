@@ -96,8 +96,12 @@ The details show where it was read from.
     prompt (`nipple pushed in`) is used without asking. Otherwise it asks which one.
   - Ctrl+click opens its details. ✕ (or Delete on a focused one) stops suggesting it until the page reloads.
   - It takes the space left beside the prompts (at least one row), and scrolls when there's more.
-- **Ensemble's characters** (with the Ensemble extension): a **Character LoRA** strip above each character's LoRAs row,
-  for the LoRAs in a `Characters` folder (`Anima/Character/NIKKE`...) made for the UI Preset's model.
+- **Ensemble's characters** (with the Ensemble extension): a **Character LoRA** strip in each character's tab (under her
+  saved characters; in Ensemble's layout before 15 Dec, above her LoRAs row), for the LoRAs in a `Characters` folder
+  (`Anima/Character/NIKKE`...) made for the UI Preset's model.
+  - Her Character LoRA's **picture**, big, in the place Ensemble keeps beside her name (framed as on its card), with her
+    name and outfit under it. A click picks another character (All characters), the outfit pill another outfit,
+    Ctrl+click opens its details. Empty, a click picks her first one.
   - It shows the one she has, with her outfit, the ones her Name, Triggers, Looks and Outfit rows point to (`Anis` in
     Name suggests Anis), and **All characters**: every Character LoRA, with a search by name, series or trigger.
   - A click fills her rows from the card. Its tag goes in her LoRAs row, in place of another character's. The card's

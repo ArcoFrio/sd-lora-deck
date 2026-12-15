@@ -3472,18 +3472,33 @@
         if (on) on.scrollIntoView({ block: "nearest" });
     }
     const ens = {};
+    // the strip goes in her header, under her saved characters (Ensemble's layout since 15 Dec), else above her LoRAs row
+    function ensPlace(tab, n, strip) {
+        const bar = app().querySelector(`#ensemble_${tab}_c${n}_bar`);
+        if (bar) return bar.nextElementSibling === strip || !!bar.insertAdjacentElement("afterend", strip);
+        const row = app().querySelector(`#ensemble_${tab}_c${n}_loras`);
+        return row.previousElementSibling === strip || !!row.insertAdjacentElement("beforebegin", strip);
+    }
     function ensMount(tab, n) {
         const row = app().querySelector(`#ensemble_${tab}_c${n}_loras`);
         if (!row) return null;
         let s = ens[`${tab}:${n}`];
-        if (s && s.strip.isConnected && s.strip.nextElementSibling === row) return s;
+        const placed = (x) => {
+            const bar = app().querySelector(`#ensemble_${tab}_c${n}_bar`);
+            return bar ? bar.nextElementSibling === x : x.nextElementSibling === row;
+        };
+        if (s && s.strip.isConnected && placed(s.strip)) {
+            ensPortraitMount(s);
+            return s;
+        }
         if (s) s.strip.remove();
         const strip = el("div", "ld-ensg");
         strip.hidden = true;
         strip.setAttribute("role", "group");
         strip.setAttribute("aria-label", `Character LoRA for character ${n} (LoRA Deck)`);
-        row.insertAdjacentElement("beforebegin", strip);
+        ensPlace(tab, n, strip);
         s = { tab, n, row, strip, key: null };
+        ensPortraitMount(s);
         const act = (e) => {
             const all = e.target.closest(".ld-ensg-all");
             if (all) return ensPicker(s, all);
@@ -3512,9 +3527,60 @@
         ens[`${tab}:${n}`] = s;
         return s;
     }
+    // her Character LoRA's picture, big, in the place Ensemble keeps for it beside her name: a click picks another
+    // character (All characters), its outfit pill changes her outfit, Ctrl+click shows its details
+    function ensPortraitMount(s) {
+        const slot = app().querySelector(`#ensemble_${s.tab}_c${s.n}_portrait`);
+        if (!slot || (s.slot === slot && s.pic && s.pic.isConnected)) return;
+        s.slot = slot;
+        s.pic = el("div", "ld-portrait");
+        s.pic.hidden = true;
+        s.phtml = null;
+        s.key = null;  // drawn again at the next tick
+        slot.append(s.pic);
+        slot.classList.add("ld-pslot");
+        slot.tabIndex = 0;
+        slot.setAttribute("role", "button");
+        const act = (e) => {
+            const cur = ensCurrent(s.tab, s.n);
+            e.preventDefault();
+            if (cur && (e.ctrlKey || e.metaKey || e.altKey)) {
+                if (decks[s.tab]) readPrompt(decks[s.tab]);
+                return openInfo(s.tab, cur);
+            }
+            const pill = e.target.closest(".ld-pout");
+            if (cur && pill) return ensPick(s, cur, pill, true);
+            ensPicker(s, slot);
+        };
+        slot.addEventListener("click", act);
+        slot.addEventListener("keydown", (e) => {
+            if (e.target === slot && (e.key === "Enter" || e.key === " ")) act(e);
+        });
+    }
+    function ensPortrait(s, cur) {
+        if (!s.slot) return;
+        const i = cur ? ensChoice(s.tab, s.n, cur) : null;
+        const outfit = cur && cur._choices ? (i != null ? tagsOf(cur._choices.options[i])[0] : "pick an outfit") : "";
+        const media = !cur ? ""
+            : isVideo(cur) ? `<video class="ld-pic" src="${thumbUrl(cur, 240)}" muted loop playsinline autoplay></video>`
+                : cur.preview ? framedPic(cur, 220)
+                    : `<div class="ld-nopic"><span>${esc(cur._title.replace(/[^A-Za-z0-9]/g, "").slice(0, 2) || "?")}</span></div>`;
+        const html = !cur ? "" : `<div class="ld-pmedia">${media}</div><div class="ld-pshade"></div>
+            <div class="ld-pcap"><b>${esc(cur._title)}</b>${outfit ? `<span class="ld-pout" title="Change her outfit">${esc(outfit)}${ic("down")}</span>` : ""}</div>`;
+        s.slot.title = cur ? `${cur._title} (${cur.folder})\nClick: another character. ${cur._choices ? "Her outfit's pill: another outfit. " : ""}Ctrl+click: its details.`
+            : "No Character LoRA yet: click to pick one (LoRA Deck)";
+        s.slot.setAttribute("aria-label", cur ? `Character ${s.n}: ${cur._title}. Click to pick another character` : `Character ${s.n}: pick a Character LoRA`);
+        s.pic.hidden = !cur;
+        if (html !== s.phtml) {
+            s.pic.innerHTML = html;
+            s.phtml = html;
+        }
+        s.pic.classList.toggle("ld-blur", prefs.blur);
+    }
     function ensRender(s) {
         const preset = currentPreset();
         const cur = ensCurrent(s.tab, s.n);
+        ensPortrait(s, cur);
         const any = data.items.some((it) => isCharacter(it) && fitsPreset(it, preset));
         s.strip.hidden = !any && !cur;
         if (s.strip.hidden) return;

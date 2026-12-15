@@ -1,7 +1,7 @@
 /* LoRA Deck: the new Lora tab (sd-lora-deck). Colours come from Gradio's theme variables, so it follows Forge's light
    and dark themes; the accent is the theme's (Forge's orange Generate colour by default). */
 
-.ld-root, .ld-toolbar, .ld-floating, .ld-modal-wrap, .ld-toast, .ld-suggest, .ld-ensg {
+.ld-root, .ld-toolbar, .ld-floating, .ld-modal-wrap, .ld-toast, .ld-suggest, .ld-ensg, .ld-portrait {
     --ld-bg: var(--background-fill-primary, #ffffff);
     --ld-panel: var(--background-fill-secondary, #f9fafb);
     --ld-raised: var(--input-background-fill, #ffffff);
@@ -26,7 +26,7 @@
     font-family: var(--font, system-ui, sans-serif);
     color: var(--ld-text);
 }
-.dark .ld-root, .dark .ld-toolbar, .dark .ld-floating, .dark .ld-modal-wrap, .dark .ld-toast, .dark .ld-suggest, .dark .ld-ensg {
+.dark .ld-root, .dark .ld-toolbar, .dark .ld-floating, .dark .ld-modal-wrap, .dark .ld-toast, .dark .ld-suggest, .dark .ld-ensg, .dark .ld-portrait {
     --ld-accent-text: color-mix(in srgb, var(--ld-accent) 80%, #fff);
     --ld-tint: color-mix(in srgb, var(--ld-accent) 17%, transparent);
     --ld-shadow: 0 12px 30px -14px rgba(0, 0, 0, .75);
@@ -233,6 +233,29 @@
 .ld-sgchip.ld-cur .ld-tx { opacity: .55; }
 .ld-sgchip.ld-cur:hover .ld-tx, .ld-sgchip.ld-cur:focus-visible .ld-tx { opacity: 1; }
 .ld-ensg .ld-ensg-all { margin-left: auto; font-family: inherit; cursor: pointer; }
+/* in her header (Ensemble's layout since 15 Dec): under her saved characters, beside her picture */
+.ens-charmain .ld-ensg { padding: 3px 5px; gap: 4px; }
+.ens-charmain .ld-ensg .ld-sgchip { height: 34px; }
+.ens-charmain .ld-ensg .ld-sgchip .ld-tpic { width: 26px; height: 26px; }
+/* her Character LoRA's picture, in the place Ensemble keeps for it beside her name */
+.ld-pslot { cursor: pointer; outline: none; }
+.ld-pslot:focus-visible { box-shadow: 0 0 0 2px var(--color-accent, #f97316); }
+.ld-portrait { position: absolute; inset: 0; z-index: 1; font-family: var(--font, system-ui); }
+.ld-portrait[hidden] { display: none; }
+.ld-pmedia { position: absolute; inset: 0; overflow: hidden; container-type: inline-size; background: var(--ld-panel); }
+.ld-pmedia .ld-pic { opacity: 1; }
+.ld-pslot:hover .ld-pmedia > .ld-pic { transform: scale(1.05); }
+.ld-pshade { position: absolute; left: 0; right: 0; bottom: 0; height: 52%; pointer-events: none;
+    background: linear-gradient(180deg, transparent, rgba(0, 0, 0, .35) 45%, rgba(0, 0, 0, .8)); }
+.ld-pcap { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0 6px 7px;
+    text-align: center; }
+.ld-pcap b { max-width: 100%; overflow: hidden; font-size: 12px; font-weight: 800; line-height: 1.15; color: #fff; white-space: nowrap; text-overflow: ellipsis;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
+.ld-pout { display: inline-flex; align-items: center; gap: 1px; max-width: 100%; box-sizing: border-box; padding: 2px 3px 2px 8px; border-radius: 999px;
+    font-size: 10.5px; font-weight: 750; color: #fff; white-space: nowrap; cursor: pointer;
+    background: color-mix(in srgb, var(--ld-accent) 78%, #000); box-shadow: 0 2px 8px -2px rgba(0, 0, 0, .5); transition: filter .15s; }
+.ld-pout .ld-i { width: 13px; height: 13px; flex: none; }
+.ld-pout:hover { filter: brightness(1.18); }
 /* All characters */
 .ld-enspick { width: 360px; }
 .ld-ep-search { box-sizing: border-box; display: flex; width: auto; margin: 0 4px 8px; height: 36px; }
@@ -738,9 +761,9 @@
 .ld-fly.ld-blurred img { filter: blur(6px); transform: scale(1.2); }
 .ld-fly span { font: 800 16px var(--font, system-ui); color: var(--body-text-color, #fff); text-transform: uppercase; }
 /* the "Animations" switch off */
-.ld-still .ld-root *, .ld-still .ld-suggest *, .ld-still .ld-ensg *, .ld-still .ld-floating, .ld-still .ld-floating *, .ld-still .ld-modal-wrap, .ld-still .ld-modal-wrap *, .ld-still .ld-toast {
+.ld-still .ld-root *, .ld-still .ld-suggest *, .ld-still .ld-ensg *, .ld-still .ld-portrait *, .ld-still .ld-floating, .ld-still .ld-floating *, .ld-still .ld-modal-wrap, .ld-still .ld-modal-wrap *, .ld-still .ld-toast {
     transition: none !important; animation: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
-    .ld-root *, .ld-suggest *, .ld-ensg *, .ld-floating, .ld-modal-wrap, .ld-modal, .ld-toast { transition: none !important; animation: none !important; }
+    .ld-root *, .ld-suggest *, .ld-ensg *, .ld-portrait *, .ld-floating, .ld-modal-wrap, .ld-modal, .ld-toast { transition: none !important; animation: none !important; }
 }
