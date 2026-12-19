@@ -566,7 +566,7 @@ def _set_framing(card, fr):
 # the names of its weights (only the file's header is read). "arch" is the Forge Neo preset it works with.
 FAMILY_ARCH = {"SD 1.5": "sd", "SD 2": "sd", "SDXL": "xl", "Pony": "xl", "Illustrious": "xl", "NoobAI": "xl", "Flux": "flux",
                "Flux.2": "klein", "Chroma": "flux", "Qwen": "qwen", "Wan": "wan", "Anima": "anima", "Lumina": "lumina",
-               "Z-Image": "zit", "SD 3": "", "HiDream": "", "Hunyuan": "", "LTX Video": ""}
+               "Z-Image": "zit", "SD 3": "", "HiDream": "", "Hunyuan": "", "LTX Video": "", "MiniMax H3": ""}
 ARCH_FAMILY = {"sd": "SD 1.5", "xl": "SDXL", "flux": "Flux", "klein": "Flux.2", "qwen": "Qwen", "qwen21": "Qwen", "qwenedit": "Qwen",
                "wan": "Wan", "anima": "Anima", "lumina": "Lumina", "zit": "Z-Image", "ernie": "Ernie", "pid": "PiD", "krea": "Krea"}
 
@@ -580,7 +580,7 @@ def _family_from_text(t):
     rules = (("pony", "Pony"), ("pdxl", "Pony"), ("illustrious", "Illustrious"), ("noob", "NoobAI"), ("ilxl", "Illustrious"),
              ("ixl", "Illustrious"), ("illu", "Illustrious"), ("animagine", "SDXL"), ("anima", "Anima"), ("flux.2", "Flux.2"), ("flux 2", "Flux.2"), ("chroma", "Chroma"),
              ("flux", "Flux"), ("qwen", "Qwen"), ("wan", "Wan"), ("z image", "Z-Image"), ("zimage", "Z-Image"),
-             ("lumina", "Lumina"), ("hidream", "HiDream"), ("hunyuan", "Hunyuan"), ("ltx", "LTX Video"),
+             ("lumina", "Lumina"), ("hidream", "HiDream"), ("hunyuan", "Hunyuan"), ("ltx", "LTX Video"), ("minimax", "MiniMax H3"),
              ("sd 3", "SD 3"), ("sd3", "SD 3"), ("sdxl", "SDXL"), ("xl", "SDXL"), ("sd 2", "SD 2"), ("sd v2", "SD 2"),
              ("sd 1", "SD 1.5"), ("sd v1", "SD 1.5"), ("stable diffusion v1", "SD 1.5"), ("v1 5", "SD 1.5"))
     for word, fam in rules:

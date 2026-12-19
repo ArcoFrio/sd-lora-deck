@@ -741,7 +741,7 @@
     }
     const MODEL_HUE = { "Anima": "#2dd4bf", "Illustrious": "#a78bfa", "Pony": "#f472b6", "NoobAI": "#fb923c", "SDXL": "#60a5fa",
         "SD 1.5": "#94a3b8", "SD 2": "#94a3b8", "Flux": "#fbbf24", "Flux.2": "#facc15", "Chroma": "#a3e635", "Qwen": "#c084fc",
-        "Qwen Edit": "#c084fc", "Wan": "#4ade80", "Lumina": "#22d3ee", "Z-Image": "#22d3ee", "SD 3": "#818cf8" };
+        "Qwen Edit": "#c084fc", "Wan": "#4ade80", "Lumina": "#22d3ee", "Z-Image": "#22d3ee", "SD 3": "#818cf8", "MiniMax H3": "#fb7185" };
     const modelChip = (it) => (it.model ? `<span class="ld-model" style="--m:${MODEL_HUE[it.model.name] || "#9ca3af"}">${esc(it.model.name)}</span>` : "");
     const MODEL_FROM = { civitai: "its Civitai info", card: "its card", metadata: "its training metadata", weights: "its weights" };
     function startPath(d) {
