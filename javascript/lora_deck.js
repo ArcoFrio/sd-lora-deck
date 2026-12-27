@@ -780,7 +780,7 @@
         // toolbar
         const bar = el("div", "ld-toolbar");
         bar.innerHTML = `
-          <label class="ld-search" title="Search names, folders, activation text, trigger words and notes (press / to jump here)">
+          <label class="ld-search" title="Search (/)">
             ${ic("search")}<input type="search" placeholder="Search LoRAs" spellcheck="false" autocomplete="off" aria-label="Search LoRAs">
             <button type="button" class="ld-btn ld-clear" title="Clear the search" aria-label="Clear the search">${ic("x")}</button>
           </label>
@@ -795,7 +795,7 @@
             <button type="button" class="ld-btn ld-icon" role="radio" data-shape="octa" title="Octagon cards (small cut corners)" aria-label="Octagon cards">${ic("octa")}</button>
             <button type="button" class="ld-btn ld-icon" role="radio" data-shape="card" title="Rounded cards" aria-label="Rounded cards">${ic("rect")}</button>
           </div>
-          <div class="ld-size" title="Card size (Ctrl + mouse wheel over the cards does it too)">
+          <div class="ld-size" title="Card size (Ctrl + mouse wheel)">
             <button type="button" class="ld-btn ld-icon ld-smaller" aria-label="Smaller cards">${ic("gridSmall")}</button>
             <input type="range" min="${SIZE_MIN}" max="${SIZE_MAX}" step="2" aria-label="Card size">
             <button type="button" class="ld-btn ld-icon ld-bigger" aria-label="Bigger cards">${ic("gridLarge")}</button>
@@ -949,14 +949,14 @@
         lb.classList.toggle("on", prefs.lines);
         lb.setAttribute("aria-pressed", String(prefs.lines));
         lb.title = prefs.lines
-            ? "Organize tags is on: the LoRA tag goes at the end of line 1 and each line of its activation text on its own line (2 activation, 3 who, 4 looks, 5 body, 6 outfit), adding empty lines when needed. Click to turn it off."
-            : "Organize tags is off: a click adds the LoRA tag and activation text at the end of the prompt. Click to put each kind of tag on its own line.";
+            ? "Organize tags: on"
+            : "Organize tags: off. Turn on to put each kind of tag on its own line.";
         const b = d.bar.querySelector(".ld-blurbtn");
         b.innerHTML = ic(prefs.blur ? "eyeOff" : "eye");
-        b.title = prefs.blur ? "Previews are blurred: click to show them" : "Blur the previews";
+        b.title = prefs.blur ? "Show the previews" : "Blur the previews";
         b.classList.toggle("on", prefs.blur);
         d.bar.querySelector(".ld-dir").classList.toggle("flip", prefs.desc);
-        d.bar.querySelector(".ld-dir").title = prefs.desc ? "Order: reversed (click for the usual order)" : "Reverse the order";
+        d.bar.querySelector(".ld-dir").title = prefs.desc ? "Reversed order" : "Reverse the order";
         d.bar.querySelector(".ld-sort").value = prefs.sort;
         d.range.value = prefs.size;
         d.range.style.setProperty("--ld-fill", ((prefs.size - SIZE_MIN) / (SIZE_MAX - SIZE_MIN)) * 100 + "%");
@@ -1149,14 +1149,14 @@
         const row = (key, label, hint, icon) => `<button type="button" role="menuitemcheckbox" class="ld-menuitem" data-k="${key}" aria-checked="${!!prefs[key]}">
             ${ic(icon)}<span><b>${esc(label)}</b><small>${esc(hint)}</small></span><span class="ld-check">${ic("check")}</span></button>`;
         m.innerHTML = `
-          ${row("act", "Activation text under the cards", "A line of what a click adds", "lines")}
-          ${row("lines", "Organize tags", "One line per kind of tag: LoRA tags on line 1, activation text on lines 2 to 6, empty lines added", "list")}
-          ${row("gens", "Gens as previews", "A LoRA without a preview shows the first picture made with it, from the WebUI's output folders (nothing is saved)", "image")}
-          ${row("suggest", "Suggestions from the prompt", "Under the Styles row: LoRAs whose name or trigger words are in the prompt, for the UI Preset's model", "bulb")}
+          ${row("act", "Activation text under the cards", "What a click adds", "lines")}
+          ${row("lines", "Organize tags", "One line per kind of tag", "list")}
+          ${row("gens", "Gens as previews", "No preview: show the first picture made with it", "image")}
+          ${row("suggest", "Suggestions from the prompt", "LoRAs that match the prompt", "bulb")}
           <div class="ld-sep"></div>
-          ${row("motion", "Animations", "Short moves when the cards change, a LoRA is added or a weight changes", "spark")}
+          ${row("motion", "Animations", "Cards and weights", "spark")}
           <div class="ld-sep"></div>
-          ${row("classic", "Classic Lora tab", "The WebUI's own cards, with any buttons other extensions add to them", "classic")}`;
+          ${row("classic", "Classic Lora tab", "The WebUI's cards", "classic")}`;
         m.querySelectorAll(".ld-menuitem").forEach((b, i) => b.style.setProperty("--i", i));
         m.addEventListener("click", (e) => {
             const b = e.target.closest(".ld-menuitem");
@@ -1459,7 +1459,7 @@
         const recentSet = new Set(recent);
         const pre = currentPreset();
         const fit = PRESET_LABEL[pre] && data.items.some((it) => it.model && it.model.arch)
-            ? `<button type="button" class="ld-mode ld-fit${d.fit ? " on" : ""}" data-fit="1" aria-pressed="${!!d.fit}" title="${d.fit ? `Showing the LoRAs made for ${PRESET_LABEL[pre]} (and the ones it can't tell). Click to show every model's.` : `Show only the LoRAs made for ${PRESET_LABEL[pre]}`}">${ic("cube")}<span>Made for ${esc(PRESET_LABEL[pre])}</span><small>${count((it) => fitsPreset(it, pre))}</small></button>`
+            ? `<button type="button" class="ld-mode ld-fit${d.fit ? " on" : ""}" data-fit="1" aria-pressed="${!!d.fit}" title="${d.fit ? `Show every LoRA` : `Show only the LoRAs made for ${PRESET_LABEL[pre]}`}">${ic("cube")}<span>Made for ${esc(PRESET_LABEL[pre])}</span><small>${count((it) => fitsPreset(it, pre))}</small></button>`
             : "";
         d.modes.innerHTML = fit + mode("on", "checkCircle", "In prompt", d.on.size) + mode("fav", "star", "Favourites", count((it) => favs.has(it.name)))
             + mode("recent", "clock", "Recent", count((it) => recentSet.has(it.name)));
@@ -1584,7 +1584,7 @@
             </div>
           </div>
           <div class="ld-act" title="${esc(it.activation)}">${it.activation ? esc(it.activation.replace(/\s*\n\s*/g, " ").replace(/\s*\|\|\s*/g, "  |  ")) : '<i>no activation text</i>'}</div>`;
-        c.title = `${it.file}${it.folder ? `\n${it.folder}` : ""}${it.model ? `\nMade for ${it.model.name} (from ${MODEL_FROM[it.model.from] || it.model.from})` : ""}\n${it._choices ? "Click to pick one of its choices" : "Click to add it to the prompt"} · right-click for more`;
+        c.title = `${it.file}${it.folder ? `\n${it.folder}` : ""}${it.model ? `\nMade for ${it.model.name} (from ${MODEL_FROM[it.model.from] || it.model.from})` : ""}\n${it._choices ? "Click to choose" : "Click to add"} · right-click for more`;
         c.classList.toggle("fav", favs.has(it.name));
         const pic = c.querySelector("img.ld-pic");
         if (pic) {
@@ -1647,7 +1647,7 @@
               <span class="ld-tw" title="Weight (mouse wheel changes it)"><button type="button" class="ld-btn" data-act="minus" aria-label="Lower the weight">${ic("minus")}</button><b>${esc(w)}</b><button type="button" class="ld-btn" data-act="plus" aria-label="Raise the weight">${ic("plus")}</button></span>
               <button type="button" class="ld-btn ld-tx" data-act="remove" title="Take it out" aria-label="Take it out">${ic("x")}</button></div>`;
         });
-        const missing = d.unknown.map((n) => `<div class="ld-tchip ld-missing" title="The prompt names this LoRA, but there is no LoRA by that name">${ic("warn")}<span class="ld-tname">${esc(n)}</span><small>not found</small></div>`);
+        const missing = d.unknown.map((n) => `<div class="ld-tchip ld-missing" title="This LoRA is in the prompt but not installed">${ic("warn")}<span class="ld-tname">${esc(n)}</span><small>not found</small></div>`);
         const html = chips.length || missing.length ? `<span class="ld-traylabel">${ic("checkCircle")}In the prompt</span>${chips.join("")}${missing.join("")}` : "";
         if (html !== d.trayHtml) {
             const animate = motionOn() && d.prevW && d.root.offsetParent;
@@ -2184,8 +2184,8 @@
     function wireResize(st) {
         const wrap = st.wrap;
         const modal = wrap.querySelector(".ld-modal");
-        wrap.insertAdjacentHTML("beforeend", `<div class="ld-grip ld-pgrip" title="Drag to make the picture bigger or smaller (double-click: the usual size)" aria-hidden="true"><i></i></div>
-            <div class="ld-grip ld-cgrip" title="Drag to resize (double-click: the usual size)" aria-hidden="true"></div>`);
+        wrap.insertAdjacentHTML("beforeend", `<div class="ld-grip ld-pgrip" title="Drag to resize (double-click: normal size)" aria-hidden="true"><i></i></div>
+            <div class="ld-grip ld-cgrip" title="Drag to resize (double-click: normal size)" aria-hidden="true"></div>`);
         const pg = wrap.querySelector(".ld-pgrip"), cg = wrap.querySelector(".ld-cgrip");
         let drag = null, raf = 0, last = null;
         // the grips sit just outside the dialog, and show more the nearer the mouse is
@@ -2363,26 +2363,25 @@
         panel.innerHTML = `
           <div class="ld-m-scroll">
             ${still ? `<section><h4>${ic("image")}Preview <small class="ld-frame-note">${esc(frameNote(st))}</small></h4>
-              <p class="ld-hint">Drag the picture to move it, and use the mouse wheel or the slider to zoom (Shift+wheel turns it).
-              The faint part around the card is what the card doesn't show. The shape buttons above it only preview: your cards keep their shape.</p></section>
+              <p class="ld-hint">Drag to move. Mouse wheel to zoom. Shift + wheel to turn.</p></section>
             <section><h4>${ic("gridLarge")}Zoom <small class="ld-zoom-val"></small></h4>
               <div class="ld-zoomrow"><button type="button" class="ld-btn ld-icon" data-do="zout" title="Zoom out" aria-label="Zoom out">${ic("minus")}</button>
                 <input type="range" class="ld-zoom" min="0" max="1000" step="1" aria-label="Zoom">
                 <button type="button" class="ld-btn ld-icon" data-do="zin" title="Zoom in" aria-label="Zoom in">${ic("plus")}</button></div>
               <div class="ld-chips">
                 <button type="button" class="ld-chip" data-do="fill" title="The picture covers the whole card">Fill the card</button>
-                <button type="button" class="ld-chip" data-do="whole" title="All of the picture shows, with a soft blur around it">Whole picture</button>
-                <button type="button" class="ld-chip" data-do="reset" title="How LoRA Deck places it by itself: pictures of the card's shape fill it, others show whole">Automatic</button>
+                <button type="button" class="ld-chip" data-do="whole" title="Show the whole picture, with blur around it">Whole picture</button>
+                <button type="button" class="ld-chip" data-do="reset" title="The default position">Automatic</button>
               </div></section>
             <section><h4>${ic("rotr")}Rotate <small class="ld-turn-val"></small></h4>
               <div class="ld-zoomrow"><button type="button" class="ld-btn ld-icon" data-do="turnl" title="Turn it a quarter to the left" aria-label="Turn it a quarter to the left">${ic("rotl")}</button>
-                <input type="range" class="ld-turn" min="-45" max="45" step="0.5" aria-label="Straighten" title="Straighten: a small turn either way (double-click: none)">
+                <input type="range" class="ld-turn" min="-45" max="45" step="0.5" aria-label="Straighten" title="Straighten (double-click: reset)">
                 <button type="button" class="ld-btn ld-icon" data-do="turnr" title="Turn it a quarter to the right" aria-label="Turn it a quarter to the right">${ic("rotr")}</button></div>
               <div class="ld-chips">
                 <button type="button" class="ld-chip" data-do="upright" title="Not turned at all">Upright</button>
               </div></section>`
-            : `<section><h4>${ic("image")}Preview</h4><p class="ld-hint">${it.preview ? "Its preview is a video, which always shows whole in its card. Pick one of its gens or upload a picture to take its place."
-                : "This LoRA has no preview yet. Pick one of its gens or upload a picture, then move and zoom it here."}</p></section>`}
+            : `<section><h4>${ic("image")}Preview</h4><p class="ld-hint">${it.preview ? "Videos always show whole. Pick or upload a picture to replace it."
+                : "No preview yet. Pick or upload a picture."}</p></section>`}
             <section><h4>${ic("gridSmall")}Picture <small class="ld-pics-note"></small></h4>
               <div class="ld-pics" role="listbox" aria-label="Pictures for its card"></div>
               <button type="button" class="ld-btn ld-link ld-pics-more" data-do="moregens" hidden></button>
@@ -2460,7 +2459,7 @@
                 : g.total ? `${g.total} gen${g.total === 1 ? "" : "s"} made with it, newest first` : "no gens made with it yet";
         more.hidden = !g || g.items.length >= g.total;
         if (g && !more.hidden) more.textContent = g.loading ? "Loading…" : `Show more (${g.total - g.items.length} left)`;
-        from.textContent = `${names ? `Gens from ${names} (the WebUI's output folders, in Settings › Paths for saving). ` : ""}Saving copies the picture you pick as its preview${it.preview && it.preview !== "gen" ? "; the old one goes to LoRA Deck's backups" : ""}.`;
+        from.textContent = `${names ? `Gens from ${names}. ` : ""}${it.preview && it.preview !== "gen" ? "The old preview is kept in LoRA Deck's backups." : ""}`;
     }
     function loadGens(st, offset) {
         const g = st.gens || (st.gens = { items: [], total: 0, dirs: [], loading: false, error: "" });
@@ -2587,18 +2586,18 @@
         const versions = (data.meta.sd_versions || ["Unknown"]);
         panel.innerHTML = `<div class="ld-m-scroll"><div class="ld-cardedit">
             <form class="ld-form ld-ce-main" autocomplete="off">
-              <label class="ld-field"><span>Description <small>shown under its name in the WebUI's own tab</small></span><textarea name="description" rows="2"></textarea></label>
-              <section class="ld-ce-tags" hidden><h4>${ic("code")}Training tags <small>the most used in its captions; a click puts one in the activation text, or takes it out</small></h4>
+              <label class="ld-field"><span>Description <small>shown in the classic Lora tab</small></span><textarea name="description" rows="2"></textarea></label>
+              <section class="ld-ce-tags" hidden><h4>${ic("code")}Training tags <small>click to add or remove</small></h4>
                 <div class="ld-tagcloud"></div></section>
-              <label class="ld-field"><span>Activation text <small>what a click adds to the prompt; <code>||</code> separates choices on one line</small></span>
+              <label class="ld-field"><span>Activation text <small><code>||</code> separates choices</small></span>
                 <textarea name="activation text" rows="6" class="ld-monofield"></textarea><span class="ld-field-note" data-note="choices"></span></label>
               <div class="ld-field-row">
                 <label class="ld-field"><span>Preferred weight <small>0: the WebUI's default</small></span>
                   <span class="ld-weightrow"><input type="range" class="ld-wslider" min="0" max="2" step="0.05" aria-label="Preferred weight"><input type="number" name="preferred weight" step="0.05" min="-4" max="4"></span></label>
                 <label class="ld-field"><span>Model version</span><select name="sd version">${versions.map((v) => `<option>${esc(v)}</option>`).join("")}</select></label>
               </div>
-              <label class="ld-field"><span>Negative text <small>goes in the negative prompt with it</small></span><textarea name="negative text" rows="2" class="ld-monofield"></textarea></label>
-              <section class="ld-ce-random" hidden><h4>${ic("spark")}Random prompt <small>its training tags, each picked by how often it was trained on</small></h4>
+              <label class="ld-field"><span>Negative text <small>added to the negative prompt</small></span><textarea name="negative text" rows="2" class="ld-monofield"></textarea></label>
+              <section class="ld-ce-random" hidden><h4>${ic("spark")}Random prompt <small>made from its training tags</small></h4>
                 <div class="ld-random"><textarea class="ld-monofield" rows="3" readonly aria-label="Random prompt"></textarea>
                   <div class="ld-random-btns"><button type="button" class="ld-btn ld-pill ld-sm" data-do="rnd">${ic("refresh")}<span>Generate</span></button>
                     <button type="button" class="ld-btn ld-pill ld-sm" data-do="rndcopy">${ic("copy")}<span>Copy</span></button>
@@ -2606,7 +2605,7 @@
               <label class="ld-field"><span>Notes</span><textarea name="notes" rows="4"></textarea></label>
             </form>
             <aside class="ld-ce-side">
-              <div class="ld-ce-pic"><span class="ld-ce-grip" title="Drag to make the preview bigger or smaller (for every LoRA)" aria-hidden="true"></span></div>
+              <div class="ld-ce-pic"><span class="ld-ce-grip" title="Drag to resize" aria-hidden="true"></span></div>
               <table class="ld-ce-file"></table>
             </aside>
           </div></div>
@@ -2755,7 +2754,7 @@
     function renderMeta(box, m) {
         const keys = Object.keys(m);
         if (!keys.length) {
-            box.innerHTML = `<div class="ld-empty-art">${ic("code")}</div><p class="ld-hint">This file says nothing about its training (it has no metadata).</p>`;
+            box.innerHTML = `<div class="ld-empty-art">${ic("code")}</div><p class="ld-hint">This file has no metadata.</p>`;
             return;
         }
         const g = (...names) => names.map((n) => m[n]).find((v) => v !== undefined && v !== null && v !== "" && v !== "None");
@@ -2788,7 +2787,7 @@
           <div class="ld-meta-grid">${facts.map(([k, v]) => `<div class="ld-meta-fact"><small>${esc(k)}</small><b title="${esc(v)}">${esc(v)}</b></div>`).join("")}</div>
           ${dirs.length ? `<section><h4>${ic("folder")}Dataset <small>${dirs.length} folder${dirs.length === 1 ? "" : "s"}</small></h4>
             <div class="ld-meta-dirs">${dirs.map(([n, v]) => `<div><span>${esc(n)}</span><small>${esc(v && v.img_count != null ? `${v.img_count} images × ${v.n_repeats || 1}` : val(v))}</small></div>`).join("")}</div></section>` : ""}
-          ${top.length ? `<section><h4>${ic("code")}Trained on <small>how many captions had each tag; click to add it</small></h4>
+          ${top.length ? `<section><h4>${ic("code")}Trained on <small>times used; click to add</small></h4>
             <div class="ld-bars">${top.map(([t, n]) => `<button type="button" class="ld-bar" data-words="${esc(t)}" title="Add “${esc(t)}” to the prompt"><span class="ld-bar-fill" style="width:${((n / max) * 100).toFixed(1)}%"></span><span class="ld-bar-name">${esc(t)}</span><span class="ld-bar-n">${n}</span></button>`).join("")}</div></section>` : ""}
           <section><h4>${ic("list")}Every field <small>${keys.length}</small></h4>
             <label class="ld-search ld-meta-find">${ic("search")}<input type="search" placeholder="Find a field or value" aria-label="Find a field"></label>
@@ -2819,23 +2818,23 @@
                 <div class="ld-m-tag"><code>&lt;lora:${esc(it.alias)}:${esc(fmtW(weightOf(it)))}&gt;</code>
                   <button type="button" class="ld-btn ld-pill ld-sm" data-do="copytag">${ic("copy")}<span>Copy</span></button>
                   <span class="ld-m-w" hidden><span>weight</span><button type="button" class="ld-btn ld-icon ld-sm" data-do="wminus" aria-label="Lower the weight">${ic("minus")}</button><b></b><button type="button" class="ld-btn ld-icon ld-sm" data-do="wplus" aria-label="Raise the weight">${ic("plus")}</button></span></div>
-                ${ch ? `<section><h4>${ic("list")}Choose one <small>its activation text has ${ch.options.length} choices; a click puts this one in the prompt (or swaps it)</small></h4>
+                ${ch ? `<section><h4>${ic("list")}Choose one <small>${ch.options.length} choices</small></h4>
                   <div class="ld-m-choices">${ch.options.map((o, i) => `<button type="button" class="ld-ch-opt" data-i="${i}"><kbd>${i + 1}</kbd><span><b>${esc(o.split(",")[0])}</b><small>${esc(o.split(",").slice(1).join(",").trim())}</small></span><span class="ld-check">${ic("check")}</span></button>`).join("")}
                     <button type="button" class="ld-ch-opt ld-ch-none" data-i="-1"><kbd>0</kbd><span><b>None of these</b><small>${esc(ch.shared || "nothing else")}</small></span><span class="ld-check">${ic("check")}</span></button></div></section>` : ""}
                 ${it.activation ? `<section><h4>${ic("lines")}Activation text <button type="button" class="ld-btn ld-link" data-do="copyact">Copy</button></h4><pre class="ld-pre">${esc(it.activation)}</pre></section>` : ""}
-                ${it.negative ? `<section><h4>${ic("minus")}Negative text <small>goes in the negative prompt with it</small></h4><pre class="ld-pre">${esc(it.negative)}</pre></section>` : ""}
+                ${it.negative ? `<section><h4>${ic("minus")}Negative text <small>added to the negative prompt</small></h4><pre class="ld-pre">${esc(it.negative)}</pre></section>` : ""}
                 ${it.notes ? `<section><h4>${ic("info")}Notes</h4><p class="ld-notes">${esc(it.notes)}</p></section>` : ""}
                 ${(it.trained_words || []).length ? `<section><h4>${ic("star")}Trigger words <small>from Civitai; click to add</small></h4><div class="ld-chips">${chips(it.trained_words.map((t) => [t]), "")}</div></section>` : ""}
-                ${(it.tags || []).length ? `<section><h4>${ic("code")}Trained on <small>how often each tag was in its captions; click to add</small></h4><div class="ld-chips">${chips(it.tags.slice(0, 40), "ld-soft")}</div></section>` : ""}
+                ${(it.tags || []).length ? `<section><h4>${ic("code")}Trained on <small>click to add</small></h4><div class="ld-chips">${chips(it.tags.slice(0, 40), "ld-soft")}</div></section>` : ""}
                 ${it.description && !it.description.startsWith(it._title + " (") ? `<section><h4>${ic("info")}Description</h4><p class="ld-notes">${esc(it.description)}</p></section>` : ""}
-                ${!it.activation && !(it.trained_words || []).length && !(it.tags || []).length ? `<p class="ld-hint">This LoRA has no suggested prompts (no activation text, trigger words or training tags). <b>Edit card</b> can give it activation text.</p>` : ""}
+                ${!it.activation && !(it.trained_words || []).length && !(it.tags || []).length ? `<p class="ld-hint">No suggested prompts. Add activation text in <b>Edit card</b>.</p>` : ""}
                 <dl class="ld-facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
               </div>
               <div class="ld-m-foot">
                 <div class="ld-m-tools" role="group" aria-label="This LoRA">
                   <button type="button" class="ld-btn ld-tool" data-do="frame" title="${framable(it) ? "Move and zoom the picture in its card, or pick another: one of its gens, or an upload" : "Pick one of its gens or upload a picture for its card"}">${ic("image")}<span>Edit preview</span></button>
                   <button type="button" class="ld-btn ld-tool" data-do="card" title="Description, activation and negative text, weight, notes">${ic("edit")}<span>Edit card</span></button>
-                  <button type="button" class="ld-btn ld-tool" data-do="meta" title="What the .safetensors file says about its training">${ic("code")}<span>Metadata</span></button>
+                  <button type="button" class="ld-btn ld-tool" data-do="meta" title="Training details from the file">${ic("code")}<span>Metadata</span></button>
                   <button type="button" class="ld-btn ld-tool" data-do="explore" title="Show the file in ${REVEAL_IN}">${ic("folder")}<span>Show in ${REVEAL_IN}</span></button>
                 </div>
                 <button type="button" class="ld-btn ld-icon ld-favbig" data-do="fav" aria-label="Favourite">${ic("star")}</button>
@@ -3024,7 +3023,7 @@
         if (!b || !infoState) return;
         const on = favs.has(infoState.it.name);
         b.classList.toggle("on", on);
-        b.title = on ? "Favourite (click to remove)" : "Add to favourites";
+        b.title = on ? "Remove from favourites" : "Add to favourites";
     }
 
     // --- suggestions: LoRAs the prompt's words point to, in a box under the Styles row (above the preview) ----------
@@ -3168,7 +3167,7 @@
         const wrap = el("div", "ld-suggest");
         wrap.hidden = true;
         wrap.innerHTML = `<div class="ld-sgbox" role="group" aria-label="LoRAs the prompt suggests">
-            <span class="ld-sglabel" role="img" aria-label="Suggested LoRAs" title="Suggested LoRAs: their name or trigger words are in the prompt, and they're for the UI Preset's model (the ⋯ menu in the Lora tab turns this off)">${ic("bulb")}</span></div>`;
+            <span class="ld-sglabel" role="img" aria-label="Suggested LoRAs" title="LoRAs that match the prompt. Turn off in the Lora tab's ⋯ menu.">${ic("bulb")}</span></div>`;
         row.insertAdjacentElement("afterend", wrap);
         const s = { tab, row, wrap, list: wrap.querySelector(".ld-sgbox"), key: null, sig: null, chips: new Map() };
         const target = (e) => {
@@ -3222,7 +3221,7 @@
     function hideSuggestion(it) {
         sugHidden.add(it.name);
         suggestTick();
-        toast(`Not suggesting ${it._title} until the page reloads`);
+        toast(`${it._title} hidden until the page reloads`);
     }
     function renderSuggest(s, list) {
         const sig = list.map((x) => `${x.it.name}:${x.whole ? 1 : 0}:${x.why.join("/")}`).join("|");
@@ -3250,8 +3249,8 @@
             }
             chip.classList.toggle("ld-whole", whole);
             chip.title = `${it._title} (${it.folder || "no folder"})\nIn the prompt: ${why.join(", ")}\n` +
-                `Click: add it${it._choices ? " (with the choice the prompt has, else pick one)" : ""}; tags already in the prompt aren't added twice. ` +
-                "Ctrl+click: its details. Delete: don't suggest it.";
+                `Click: add. ` +
+                "Ctrl+click: details. Delete: hide.";
             chip.setAttribute("aria-label", `Add ${it._title}`);
             keep.set(it.name, chip);
             const at = s.list.children[i + 1] || null;  // after the label
@@ -3568,7 +3567,7 @@
         const html = !cur ? "" : `<div class="ld-pmedia">${media}</div><div class="ld-pshade"></div>
             <div class="ld-pcap"><b>${esc(cur._title)}</b>${outfit ? `<span class="ld-pout" title="Change her outfit">${esc(outfit)}${ic("down")}</span>` : ""}</div>`;
         s.slot.title = cur ? `${cur._title} (${cur.folder})\nClick: another character. ${cur._choices ? "Her outfit's pill: another outfit. " : ""}Ctrl+click: its details.`
-            : "No Character LoRA yet: click to pick one (LoRA Deck)";
+            : "Click to pick a Character LoRA";
         s.slot.setAttribute("aria-label", cur ? `Character ${s.n}: ${cur._title}. Click to pick another character` : `Character ${s.n}: pick a Character LoRA`);
         s.pic.hidden = !cur;
         if (html !== s.phtml) {
@@ -3589,7 +3588,7 @@
         const list = suggestFor(text, isCharacter).filter((x) => x.it !== cur).slice(0, 4);
         const chip = (it, cls, sub, tip, extra) => `<div class="ld-sgchip${cls}" role="button" tabindex="0" data-name="${esc(it.name)}" title="${esc(tip)}">
             ${ensPic(it)}<span class="ld-sgtext"><b>${esc(it._title)}</b><small>${esc(sub)}</small></span>${extra || ""}</div>`;
-        let html = `<span class="ld-traylabel" title="LoRA Deck: the LoRAs of your Characters folders, for this character's own rows">${ic("person")}<span>Character LoRA</span></span>`;
+        let html = `<span class="ld-traylabel" title="LoRAs from your Characters folders">${ic("person")}<span>Character LoRA</span></span>`;
         if (cur) {
             const i = ensChoice(s.tab, s.n, cur);
             const sub = cur._choices ? (i != null ? tagsOf(cur._choices.options[i])[0] : "no outfit") : seriesOf(cur);
@@ -3600,7 +3599,7 @@
             html += chip(it, whole ? " ld-whole" : "", why.join(", "),
                 `${it._title} (${it.folder})\nHer rows say: ${why.join(", ")}\nClick: ${cur ? `in place of ${cur._title}` : "fill her rows with it"}${it._choices ? " (the outfit her rows name, else pick one)" : ""}. Ctrl+click: its details.`);
         });
-        html += `<button type="button" class="ld-pill ld-sm ld-ensg-all" title="Every Character LoRA for the UI Preset's model">${ic("search")}<span>All characters</span></button>`;
+        html += `<button type="button" class="ld-pill ld-sm ld-ensg-all" title="All Character LoRAs for this model">${ic("search")}<span>All characters</span></button>`;
         if (html !== s.html) {
             const focused = s.strip.contains(document.activeElement) ? document.activeElement.dataset.name || (document.activeElement.classList.contains("ld-ensg-all") ? "\u0001all" : null) : null;
             s.strip.innerHTML = html;
