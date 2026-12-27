@@ -42,6 +42,7 @@
         lines: !!store.get("lines", false),  // Organize tags (off: a click adds at the end of the prompt, as the WebUI does)
         motion: store.get("motion", true) !== false,  // the short animations (Windows' "reduce motion" also stops them)
         gens: store.get("gens", true) !== false,
+        moving: store.get("moving", true) !== false,  // animated previews play, and come from Civitai by themselves
         suggest: store.get("suggest", true) !== false,  // LoRAs the prompt's words point to, under the Styles row
         cardPic: clamp(Number(store.get("cardPic", 256)) || 256, 140, 520),
         dlg: (() => { const v = store.get("dlg", {}); return v && typeof v === "object" ? v : {}; })(),  // the details' sizes, per view  // the card in Edit card, px wide (the WebUI's is 256)  // a LoRA without a preview shows the first picture made with it (nothing saved)
@@ -98,6 +99,7 @@
         left: '<path d="m14.5 6-6 6 6 6"/>',
         warn: '<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.2M12 16.9h.01"/>',
         lines: '<path d="M4 7h16M4 12h10M4 17h13"/>',
+        play: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M10 9v6l5-3z"/>',
         spark: '<path d="M12 3.5v3.2M12 17.3v3.2M3.5 12h3.2M17.3 12h3.2M6 6l2.2 2.2M15.8 15.8 18 18M6 18l2.2-2.2M15.8 8.2 18 6"/>',
         hex: '<path d="M12 2.8l7.2 4.3v9.8L12 21.2l-7.2-4.3V7.1z"/>',
         octa: '<path d="M8.6 2.8h6.8L19 6.4v11.2l-3.6 3.6H8.6L5 17.6V6.4z"/>',
@@ -630,6 +632,20 @@
             paint();
         }, (e) => console.warn("[LoRA Deck] could not look through the gens:", e.message));
     }
+    // Animated previews: a LoRA with a video first on Civitai gets it in the background, and its cards change as it comes
+    let movingSeen = new Set(), movingTimer = 0;
+    function getMoving(start) {
+        clearTimeout(movingTimer);
+        if (!prefs.moving) return;
+        if (start) movingSeen = new Set();
+        api(`moving${start ? "?start=1" : ""}`).then(async (r) => {
+            for (const name of r.done.filter((n) => !movingSeen.has(n))) {
+                movingSeen.add(name);
+                if (data.by.has(name)) takeItem(await api(`item?name=${encodeURIComponent(name)}`));
+            }
+            if (r.left > 0) movingTimer = setTimeout(getMoving, 3000);
+        }).catch((e) => console.warn("[LoRA Deck] no animated previews:", e.message));
+    }
     function load(refresh) {
         if (data.loading && !refresh) return data.loading;
         data.loading = fetch(`${API}/list${refresh ? "?refresh=1" : ""}`, { cache: "no-store" })
@@ -647,6 +663,7 @@
                 data.error = "";
                 Object.values(decks).forEach((d) => { d.cards.clear(); });
                 buildTree();
+                setTimeout(() => getMoving(true), 1500);
                 if (prefs.gens) setTimeout(() => applyGens(true));  // after the cards are up: it reads the output folders
             })
             .catch((e) => {
@@ -763,11 +780,19 @@
         const px = prefs.size * 1.35 * (window.devicePixelRatio || 1);
         return WIDTHS.find((w) => w >= px) || WIDTHS[WIDTHS.length - 1];
     }
-    const isVideo = (it) => it.preview === "moving" && it.pext !== "gif";
+    // A preview that moves comes as an animated picture, so it plays wherever a picture shows and sits in its card like
+    // one. Only a video that can't be made into one is shown as a video, and one just picked for its preview (_video).
+    const isVideo = (it) => it.preview === "moving" && /^(mp4|webm)$/.test(it.pext) && !it.pw;
+    const plays = () => prefs.moving && !(reduceMotion && reduceMotion.matches);
     // its preview; a gen (preview "gen") when it has none; a picture picked in Edit preview and not saved yet (_src)
     const genThumb = (g, w) => `${API}/gen-thumb?id=${encodeURIComponent(g.id)}&w=${w}&v=${g.t}`;
-    const thumbUrl = (it, w) => it._src || (it.preview === "gen" ? genThumb(it.gen, w)
-        : `${API}/thumb?name=${encodeURIComponent(it.name)}&w=${w}&v=${it.pv || it.mtime}`);
+    const thumbUrl = (it, w, still) => {
+        if (it._src) return it._src;
+        if (it.preview === "gen") return genThumb(it.gen, w);
+        const moves = it.preview === "moving";
+        const size = !moves ? w : w <= 160 ? 160 : w <= 320 ? 320 : 640;  // the sizes the server makes animated ones in
+        return `${API}/thumb?name=${encodeURIComponent(it.name)}&w=${size}&v=${it.pv || it.mtime}${moves && (still || !plays()) ? "&still=1" : ""}`;
+    };
 
     function mount(tab) {
         const host = app().querySelector(`#${tab}_lora_controls`);
@@ -1152,6 +1177,7 @@
           ${row("act", "Activation text under the cards", "What a click adds", "lines")}
           ${row("lines", "Organize tags", "One line per kind of tag", "list")}
           ${row("gens", "Gens as previews", "No preview: show the first picture made with it", "image")}
+          ${row("moving", "Animated previews", "Play them, and get them from Civitai", "play")}
           ${row("suggest", "Suggestions from the prompt", "LoRAs that match the prompt", "bulb")}
           <div class="ld-sep"></div>
           ${row("motion", "Animations", "Cards and weights", "spark")}
@@ -1167,6 +1193,10 @@
             if (k === "classic") {
                 closeFloating();
                 everyDeck(applyClassic);
+            } else if (k === "moving") {
+                everyDeck((d) => { d.cards.clear(); renderAll(d); });
+                suggestTick(true);
+                getMoving(true);
             } else if (k === "gens") {
                 applyGens();
                 toast(prefs.gens ? "LoRAs without a preview show their first gen" : "Gens as previews: off");
@@ -1594,9 +1624,11 @@
         d.cards.set(it.name, c);
         return c;
     }
+    // a picture tag, or a video's when it was just picked from this computer
+    const picTag = (it, attrs, src) => (it._video ? `<video ${attrs} src="${src}" muted loop playsinline autoplay></video>` : `<img ${attrs} src="${src}" alt="" draggable="false">`);
     function framedPic(it, w) {
         const p = placePic(it, framingOf(it));
-        return `${p.gaps ? `<img class="ld-pic-bg" src="${thumbUrl(it, 160)}" alt="" aria-hidden="true" loading="lazy" decoding="async">` : ""}`
+        return `${p.gaps ? `<img class="ld-pic-bg" src="${thumbUrl(it, 160, true)}" alt="" aria-hidden="true" loading="lazy" decoding="async">` : ""}`
             + `<img class="ld-pic ld-framed" style="${picStyle(p)}" src="${thumbUrl(it, picTier(it, w))}" alt="" loading="lazy" decoding="async" draggable="false">`;
     }
     function updateThumb(c, it, w) {
@@ -1990,7 +2022,7 @@
         const src = thumbUrl(it, tierFor(size * 1.6 * picWide(p)));
         const pic = !it.preview ? `<div class="ld-nopic"><span>${esc(it._title.slice(0, 2))}</span></div>`
             : isVideo(it) ? `<video class="ld-pic" src="${thumbUrl(it, 480)}" muted loop playsinline autoplay></video>`
-                : `<img class="ld-pic-bg" src="${src}" alt="" aria-hidden="true"${p.gaps ? "" : " hidden"}><img class="ld-pic ld-framed" src="${src}" alt="" draggable="false" style="${picStyle(p)}">`;
+                : picTag(it, `class="ld-pic-bg" aria-hidden="true"${p.gaps ? "" : " hidden"}`, src) + picTag(it, `class="ld-pic ld-framed" style="${picStyle(p)}"`, src);
         return `<div class="ld-cardview ld-${shape === "hex" ? "hex" : shape === "octa" ? "oct" : "card"}mode" style="--ld-size:${cssSize || size + "px"}">
           <div class="ld-card loaded">
             <div class="ld-frame" aria-hidden="true"></div>
@@ -2009,10 +2041,12 @@
             // turned as in its card: the box around the turned picture fits the space (BW: that box's width)
             const t = turnedSize(it, r);
             const bw = `min(100cqw, ${((100 * t.w) / t.h).toFixed(3)}cqh)`;
-            return `<img class="ld-m-bg" src="${thumbUrl(it, 240)}" alt="" aria-hidden="true" style="rotate:${r}deg">`
+            return `<img class="ld-m-bg" src="${thumbUrl(it, 240, true)}" alt="" aria-hidden="true" style="rotate:${r}deg">`
                 + `<div class="ld-m-turn"><img class="ld-m-pic" src="${thumbUrl(it, big)}" alt="" style="width:calc(${bw} * ${(t.pw / t.w).toFixed(5)});height:calc(${bw} * ${(t.ph / t.w).toFixed(5)});rotate:${r}deg"></div>${reveal}`;
         }
-        return `<img class="ld-m-bg" src="${thumbUrl(it, 240)}" alt="" aria-hidden="true"><img class="ld-m-pic" src="${thumbUrl(it, big)}" alt="">${reveal}`;
+        // this big, a video plays as it is: sharper than its animated picture
+        if (it.preview === "moving" && /^(mp4|webm)$/.test(it.pext) && !it._src && plays()) return `<img class="ld-m-bg" src="${thumbUrl(it, 240, true)}" alt="" aria-hidden="true"><video class="ld-m-pic" src="${thumbUrl(it, big)}&raw=1" muted loop playsinline autoplay></video>${reveal}`;
+        return `<img class="ld-m-bg" src="${thumbUrl(it, 240, true)}" alt="" aria-hidden="true"><img class="ld-m-pic" src="${thumbUrl(it, big)}" alt="">${reveal}`;
     }
     function renderMedia(st) {
         const m = st.media;
@@ -2021,7 +2055,7 @@
             const still = framable(fit(st));
             // the card is as big as the stage allows (up to 290px wide)
             m.innerHTML = `<div class="ld-stage${still ? "" : " ld-still-stage"}">
-                <div class="ld-stage-card">${still ? `<img class="ld-stage-ghost" src="${thumbUrl(fit(st), tierFor(800))}" alt="" aria-hidden="true" draggable="false">` : ""}${cardView(fit(st), st.fr, st.shape, 290, "min(290px, calc((100cqh - 130px) / 1.5), calc(100cqw - 80px))")}</div>
+                <div class="ld-stage-card">${still ? picTag(fit(st), 'class="ld-stage-ghost" aria-hidden="true"', thumbUrl(fit(st), tierFor(800))) : ""}${cardView(fit(st), st.fr, st.shape, 290, "min(290px, calc((100cqh - 130px) / 1.5), calc(100cqw - 80px))")}</div>
                 <div class="ld-stage-shapes" role="radiogroup" aria-label="See it in another card shape">
                   ${["hex", "octa", "card"].map((s) => `<button type="button" class="ld-btn ld-icon${s === st.shape ? " on" : ""}" data-shape="${s}" role="radio" aria-checked="${s === st.shape}" title="${s === "hex" ? "Hexagon" : s === "octa" ? "Octagon" : "Rounded"}${s === prefs.shape ? " (your cards)" : ""}">${ic(s === "card" ? "rect" : s)}</button>`).join("")}
                 </div>
@@ -2386,7 +2420,7 @@
               <div class="ld-pics" role="listbox" aria-label="Pictures for its card"></div>
               <button type="button" class="ld-btn ld-link ld-pics-more" data-do="moregens" hidden></button>
               <p class="ld-hint ld-pics-from"></p>
-              <input type="file" class="ld-file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif" hidden></section>
+              <input type="file" class="ld-file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif,video/mp4,video/webm" hidden></section>
           </div>
           <div class="ld-m-foot"><button type="button" class="ld-btn ld-pill" data-do="back" title="Leave it as it was">${ic("x")}<span>Cancel</span></button><span class="ld-grow"></span>
             ${still ? `<button type="button" class="ld-btn ld-pill ld-main ld-primary" data-do="saveframe">${ic("check")}<span>Save preview</span></button>` : ""}</div>`;
@@ -2401,8 +2435,23 @@
             const f = e.target.files && e.target.files[0];
             e.target.value = "";
             if (!f) return;
-            if (f.size > 60 * 1024 * 1024) return toast("That picture is too big (60 MB at most)");
+            if (f.size > 60 * 1024 * 1024) return toast("That file is too big (60 MB at most)");
             const url = URL.createObjectURL(f);
+            if (/^video\/(mp4|webm)$/.test(f.type)) {
+                const v = document.createElement("video");
+                v.muted = true;
+                v.onloadedmetadata = () => {
+                    if (st.upload) URL.revokeObjectURL(st.upload.it._src);
+                    st.upload = { kind: "data", file: f, it: { ...st.it, preview: "moving", pext: f.type.slice(6), gen: null, pw: v.videoWidth, ph: v.videoHeight, framing: null, _src: url, _video: true } };
+                    pickPicture(st, st.upload);
+                };
+                v.onerror = () => {
+                    URL.revokeObjectURL(url);
+                    toast("That file isn't a video this browser can play");
+                };
+                v.src = url;
+                return;
+            }
             const im = new Image();
             im.onload = () => {
                 if (st.upload) URL.revokeObjectURL(st.upload.it._src);
@@ -2435,12 +2484,12 @@
             html += tile("now", isVideo(it) ? `<span class="ld-pt-icon">${ic("image")}</span>` : img(thumbUrl(it, 160)),
                 shownGen ? `Its first gen (${it.gen.file}), shown because it has no preview` : "Its preview now", shownGen ? "First gen" : "Now");
         }
-        if (st.upload) html += tile("up", img(st.upload.it._src), st.upload.file.name, st.upload.label || "Upload");
+        if (st.upload) html += tile("up", st.upload.it._video ? picTag(st.upload.it, "", st.upload.it._src) : img(st.upload.it._src), st.upload.file.name, st.upload.label || "Upload");
         const gal = galleryPic(st.tab);
         if (gal && !(st.upload && st.upload.from === gal)) {
             html += `<button type="button" class="ld-btn ld-pt" data-do="gallery" title="The picture shown in the WebUI's gallery now">${img(gal)}<span class="ld-pt-label">Gallery</span></button>`;
         }
-        html += `<button type="button" class="ld-btn ld-pt ld-pt-add" data-do="upload" title="Upload a picture from this computer">${ic("plus")}<span class="ld-pt-label">Upload</span></button>`;
+        html += `<button type="button" class="ld-btn ld-pt ld-pt-add" data-do="upload" title="Upload a picture or video from this computer">${ic("plus")}<span class="ld-pt-label">Upload</span></button>`;
         if (!g || (g.loading && !g.items.length)) html += `<span class="ld-pt ld-pt-wait" aria-hidden="true"></span>`.repeat(4);
         else {
             html += g.items.filter((x) => x.id !== shownGen).map((x) => tile("g:" + x.id, img(genThumb(x, 160)),

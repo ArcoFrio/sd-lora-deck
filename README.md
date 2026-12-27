@@ -62,8 +62,10 @@ the character's rows from its card. Your own tags stay. **All characters** shows
 ## Previews
 
 - **Edit preview**: drag to move, mouse wheel to zoom, Shift + mouse wheel to turn. The picture file isn't changed.
-- **Picture**: pick a picture you made with this LoRA, upload one, or take the one in the gallery.
+- **Picture**: pick a picture you made with this LoRA, upload one (a video or GIF works too), or take the one in the gallery.
 - **Save preview** saves it as `<name>.preview.png` next to the LoRA. The old preview is kept in `cache/preview-backups`.
+- **Animated previews** (in **⋯**): videos and GIFs play wherever a LoRA's picture shows. When Civitai shows a video first for a LoRA,
+  LoRA Deck downloads it (about 1 MB) and keeps the still picture too. A preview you picked is never replaced.
 - **Gens as previews** (in **⋯**): a LoRA without a preview shows the first picture made with it. Pictures are found in the WebUI's output
   folders.
 
@@ -114,7 +116,9 @@ This card asks for one of three outfits. On a single line, tags before the first
   - `/lora-deck/v1/list`: every LoRA with its card, Civitai info, training tags, folder and preview. Add `?refresh=1`
     to rescan first.
   - `/lora-deck/v1/item`: one LoRA, read again after its card is edited.
-  - `/lora-deck/v1/thumb`: previews shrunk to WebP. They're kept in `cache/thumbs` and made again when missing.
+  - `/lora-deck/v1/thumb`: previews shrunk to WebP. They're kept in `cache/thumbs` and made again when missing. Videos and
+    GIFs become animated WebP (the first 6 seconds).
+  - `/lora-deck/v1/moving`: downloads the animated previews from Civitai.
   - `/lora-deck/v1/card`, `/framing`, `/preview`: read and save a card, how its preview sits, a new preview.
   - `/lora-deck/v1/gens`, `/gen-thumb`, `/firsts`: the pictures made with a LoRA, a smaller copy of one, and the first
     one for each LoRA without a preview.

@@ -654,7 +654,7 @@
     overscroll-behavior: contain; }
 .ld-pt { position: relative; display: grid; place-items: center; aspect-ratio: 2 / 3; border-radius: 10px; overflow: hidden; cursor: pointer;
     background: var(--ld-raised); border: 1px solid var(--ld-line); transition: border-color .15s, box-shadow .15s, transform .15s; }
-.ld-pt img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 15%; }
+.ld-pt img, .ld-pt video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 15%; }
 .ld-pt:hover { border-color: var(--ld-line-2); transform: translateY(-2px); }
 .ld-pt.on { border-color: transparent; box-shadow: 0 0 0 2px var(--ld-accent), 0 8px 18px -10px var(--ld-accent); }
 .ld-pt-label { position: absolute; left: 4px; right: 4px; bottom: 4px; padding: 2px 4px; border-radius: 6px; font-size: 11px; font-weight: 750; text-align: center;
@@ -670,7 +670,7 @@
 .ld-pics-more { display: inline-block; margin: 10px 0 0 2px; font-size: 12.5px; }
 .ld-pics-more[hidden] { display: none; }
 .ld-pics-from { margin-top: 10px; font-size: 12.5px; }
-.ld-modal-wrap.ld-blur .ld-pt img { filter: blur(8px) saturate(.75); transform: scale(1.15); }
+.ld-modal-wrap.ld-blur .ld-pt img, .ld-modal-wrap.ld-blur .ld-pt video { filter: blur(8px) saturate(.75); transform: scale(1.15); }
 .ld-zoomrow { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .ld-zoomrow .ld-icon { width: 30px; height: 30px; border: 1px solid var(--ld-line); background: var(--ld-raised); color: var(--ld-text); }
 .ld-zoomrow input[type="range"] { -webkit-appearance: none; appearance: none; flex: 1; height: 4px; margin: 0; border-radius: 4px; outline: none; cursor: pointer;

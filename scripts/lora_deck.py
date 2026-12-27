@@ -8,7 +8,9 @@ The page itself is javascript/lora_deck.js and style.css; this file gives it wha
                                      folder below models/Lora, its preview's kind; refresh=1 rescans the folders first
   GET /lora-deck/v1/item?name=       the same for one LoRA (after its card was edited)
   GET /lora-deck/v1/thumb?name=&w=   its preview, made smaller (WebP, kept in cache/thumbs) so 300+ cards load fast;
-                                     GIF and video previews are sent as they are
+                                     a GIF or video becomes an animated WebP; still=1: its first frame; raw=1: the file
+  GET /lora-deck/v1/moving?start=1   fetch the animated previews LoRAs have on Civitai (from their .civitai.info), one
+                                     at a time in the background; says how many are left and which came
   GET /lora-deck/v1/card?name=       its card as written (for the card editor)
   POST /lora-deck/v1/card            save its card (description, activation and negative text, weight, notes, version);
                                      every other key in the .json is kept
@@ -42,6 +44,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.request
 import zlib
 
 from fastapi import FastAPI, HTTPException, Request
@@ -55,10 +58,14 @@ THUMBS = os.path.join(EXT_DIR, "cache", "thumbs")
 BACKUPS = os.path.join(EXT_DIR, "cache", "preview-backups")
 CARD_KEYS = ("description", "activation text", "negative text", "preferred weight", "notes", "sd version")
 OWN_KEY = "lora deck"  # LoRA Deck's own entry in a card: {"framing": {"x": .5, "y": .4, "z": 1, "r": 90}} (r: if turned)
-# The order the WebUI's Lora tab looks for a preview in: <name>.<ext>, then <name>.preview.<ext>, for each kind.
+# A preview is <name>.<ext> or <name>.preview.<ext>. A moving one wins, and the still beside it is for other programs.
 STILL = ("png", "jpg", "jpeg", "webp", "avif", "jxl", "heif")
 MOVING = ("gif", "mp4", "webm")
 WIDTHS = (160, 240, 320, 480, 640, 960)
+VIDEO = ("mp4", "webm")
+MOVING_WIDTHS = (160, 320, 640)  # an animated thumbnail's; fewer, as each takes a second or two to make
+MOVING_FPS, MOVING_SECONDS = 15, 6
+_MOVING_SLOTS = threading.Semaphore(2)
 
 
 def _networks(refresh=False):
@@ -133,10 +140,10 @@ def _tag_counts(metadata, n=40):
 def _preview(base, metadata):
     """(kind, path): "still" or "moving" with the file the WebUI would show, "embedded" for a cover image inside the
     .safetensors, or (None, None)."""
-    for ext in STILL + MOVING:
+    for ext in MOVING + STILL:
         for p in (f"{base}.{ext}", f"{base}.preview.{ext}"):
             if os.path.isfile(p):
-                return ("moving" if ext in MOVING else "still"), p
+                return ("moving" if ext in VIDEO or _look(p)[2] else "still"), p
     if metadata.get("ssmd_cover_images"):
         try:
             if any(json.loads(metadata["ssmd_cover_images"])):
@@ -222,19 +229,179 @@ def _made_up(activation):
 _DIMS = {}
 
 
-def _dims(path):
-    """A preview's size in pixels (read from its header once per change)."""
+def _look(path):
+    """A preview's width, height, and whether it moves (read from its header once per change)."""
     if not path:
-        return 0, 0
+        return 0, 0, False
     key = (path, _stamp(path))
     if key not in _DIMS:
         try:
-            from PIL import Image
-            with Image.open(path) as im:
-                _DIMS[key] = im.size
+            if path.lower().endswith(VIDEO):
+                _DIMS[key] = _video_size(path) + (True,)
+            else:
+                from PIL import Image
+                with Image.open(path) as im:
+                    _DIMS[key] = im.size + (getattr(im, "n_frames", 1) > 1,)
         except Exception:
-            _DIMS[key] = (0, 0)
+            _DIMS[key] = (0, 0, path.lower().endswith(MOVING))
     return _DIMS[key]
+
+
+def _video_size(path):
+    import cv2
+    v = cv2.VideoCapture(path)
+    try:
+        ok, frame = v.read()
+        if not ok:
+            raise ValueError("no picture in it")
+        return frame.shape[1], frame.shape[0]
+    finally:
+        v.release()
+
+
+def _moving_frames(path, w=0, first=False):
+    """(pictures, milliseconds each) of a video, GIF or animated picture: its first seconds, at most 15 a second, at
+    most w wide (each made small as it is read, so a big video doesn't fill the memory). first: only the first one."""
+    from PIL import Image, ImageSequence
+    out, step = [], 1000 / MOVING_FPS
+
+    def fit(im):
+        k = w / im.width if w and im.width > w else 1
+        return im if k == 1 else im.resize((w, max(1, round(im.height * k))), _lanczos())
+    if path.lower().endswith(VIDEO):
+        import cv2
+        v = cv2.VideoCapture(path)
+        try:
+            fps = v.get(cv2.CAP_PROP_FPS)
+            fps = fps if 1 <= fps <= 240 else 24.0
+            step, n = max(step, 1000 / fps), 0
+            while len(out) * step < MOVING_SECONDS * 1000 and v.grab():
+                if n * 1000 / fps + 0.01 >= len(out) * step:
+                    ok, frame = v.retrieve()
+                    if not ok:
+                        break
+                    out.append(fit(Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))))
+                    if first:
+                        break
+                n += 1
+        finally:
+            v.release()
+    else:
+        at = 0.0  # when the frame being read starts
+        with Image.open(path) as im:
+            for f in ImageSequence.Iterator(im):
+                f.load()
+                ms = f.info.get("duration") or 100
+                pic = None
+                while len(out) * step < min(at + ms, MOVING_SECONDS * 1000) - 0.01:  # held as long as in the file
+                    pic = pic or fit(f.convert("RGBA"))
+                    out.append(pic)
+                at += ms
+                if first or at >= MOVING_SECONDS * 1000:
+                    break
+    if not out:
+        raise ValueError("no picture in it")
+    return out, step
+
+
+def _small_moving(path, w, label, still=False):
+    """A preview that moves, as a small animated WebP (or its first frame), cached as _small does."""
+    w = next((x for x in MOVING_WIDTHS if x >= w), MOVING_WIDTHS[-1])
+    out = os.path.join(THUMBS, hashlib.sha1(f"{path}|{_stamp(path)}|{w}|moves{'|still' if still else ''}".encode("utf-8")).hexdigest() + ".webp")
+    cache = {"Cache-Control": "public, max-age=31536000, immutable"}
+    if not os.path.isfile(out):
+        with _MOVING_SLOTS:
+            if not os.path.isfile(out):
+                try:
+                    small, step = _moving_frames(path, w, still)
+                    os.makedirs(THUMBS, exist_ok=True)
+                    part = f"{out}.{threading.get_ident()}.part"
+                    if still:
+                        small[0].save(part, "WEBP", quality=86, method=4)
+                    else:
+                        small[0].save(part, "WEBP", save_all=True, append_images=small[1:], loop=0, quality=70, method=2,
+                                      duration=[round((i + 1) * step) - round(i * step) for i in range(len(small))])
+                    os.replace(part, out)
+                except Exception as e:
+                    print(f"[LoRA Deck] moving thumbnail for {label} failed ({e}); sending the file")
+                    return FileResponse(path, headers=cache)
+    return FileResponse(out, media_type="image/webp", headers=cache)
+
+
+# --- animated previews from Civitai: a LoRA whose first preview there is a video gets it, small ---------------------
+CIVITAI_PICTURE = re.compile(r"^https://image\.civitai\.(?:com|red)/([\w-]+)/([\w-]+)/")
+_FETCH = {"thread": None, "left": 0, "done": [], "failed": set()}
+_FETCH_LOCK = threading.Lock()
+
+
+def _civitai_video(obj):
+    """The address of the small video to fetch for a LoRA, or None: it has one already, its preview was picked by
+    hand (in LoRA Deck, or it isn't one of Civitai's), or Civitai shows a picture first."""
+    base = os.path.splitext(obj.filename)[0]
+    if not os.path.isfile(base + ".civitai.info") or os.path.isdir(os.path.join(BACKUPS, obj.name)):
+        return None
+    card = _json_file(base + ".json")
+    own = card.get(OWN_KEY)
+    if _preview(base, {})[0] == "moving" or _framing(card) or (isinstance(own, dict) and own.get("own preview")):
+        return None
+    shown = [x for x in _json_file(base + ".civitai.info").get("images") or [] if isinstance(x, dict)]
+    first = shown[0] if shown else {}
+    if first.get("type") != "video":
+        return None
+    w, h, _ = _look(_preview(base, {})[1])
+    shapes = [x["width"] / x["height"] for x in shown if x.get("width") and x.get("height")]
+    if w and h and shapes and all(abs(w / h - s) > 0.02 for s in shapes):
+        return None  # none of Civitai's pictures has this shape: its owner put it there
+    m = CIVITAI_PICTURE.match(str(first.get("url") or ""))
+    return f"https://image.civitai.com/{m.group(1)}/{m.group(2)}/transcode=true,width=450,optimized=true/preview.mp4" if m else None
+
+
+def _fetch_video(url, base):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (LoRA Deck)"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        kind = r.headers.get("Content-Type", "").split(";")[0].strip()
+        if kind not in ("video/mp4", "video/webm"):
+            raise ValueError(f"not a video ({kind or 'unknown'})")
+        blob = r.read(60 * 1024 * 1024 + 1)
+    if len(blob) > 60 * 1024 * 1024:
+        raise ValueError("too big")
+    ext = kind.split("/")[1]
+    part = f"{base}.part.{ext}"
+    try:
+        with open(part, "wb") as f:
+            f.write(blob)
+        _video_size(part)  # it opens
+        os.replace(part, f"{base}.preview.{ext}")
+    finally:
+        if os.path.isfile(part):
+            os.remove(part)
+
+
+def _fetch_all(todo):
+    for obj, url in todo:
+        try:
+            _fetch_video(url, os.path.splitext(obj.filename)[0])
+            _FETCH["done"].append(obj.name)
+        except Exception as e:
+            _FETCH["failed"].add(obj.name)  # not again until the WebUI restarts
+            print(f"[LoRA Deck] no animated preview for {obj.name}: {e}")
+        _FETCH["left"] -= 1
+        time.sleep(0.5)
+
+
+def _fetch_start():
+    with _FETCH_LOCK:
+        if _FETCH["thread"] and _FETCH["thread"].is_alive():
+            return
+        todo = []
+        for obj in list(_networks().values()):
+            url = None if obj.name in _FETCH["failed"] else _civitai_video(obj)
+            if url:
+                todo.append((obj, url))
+        _FETCH.update(left=len(todo), done=[])
+        if todo:
+            _FETCH["thread"] = threading.Thread(target=_fetch_all, args=(todo,), daemon=True)
+            _FETCH["thread"].start()
 
 
 def _framing(user):
@@ -356,8 +523,8 @@ def _item(obj):
         "preview": kind,
         "pv": _version(pv) if pv else 0,
         "pext": os.path.splitext(pv)[1][1:].lower() if pv else "",
-        "pw": _dims(pv)[0] if kind == "still" else 0,
-        "ph": _dims(pv)[1] if kind == "still" else 0,
+        "pw": _look(pv)[0],
+        "ph": _look(pv)[1],
         "framing": _framing(user),
         "activation": str(user.get("activation text") or ""),
         "made_up": _made_up(str(user.get("activation text") or "")),
@@ -546,6 +713,24 @@ def _clean_framing(given):
     if r:
         fr["r"] = r
     return fr
+
+
+def _move(old, dest):
+    """Move a file, to another drive too; tried again for a moment, as Windows keeps a video that is being sent."""
+    for left in range(9, -1, -1):
+        try:
+            return shutil.move(old, dest)
+        except PermissionError:
+            if not left:
+                raise
+            time.sleep(0.2)
+
+
+def _picked(card, fr):
+    """A preview picked in LoRA Deck: its framing, and a mark so no animated one from Civitai takes its place."""
+    _set_framing(card, fr)
+    own = card.get(OWN_KEY)
+    card[OWN_KEY] = {**(own if isinstance(own, dict) else {}), "own preview": True}
 
 
 def _set_framing(card, fr):
@@ -751,14 +936,22 @@ def deck_api(_, app: FastAPI):
         return _item(_find(name))
 
     @app.get("/lora-deck/v1/thumb")
-    def deck_thumb(name: str, w: int = 320):
+    def deck_thumb(name: str, w: int = 320, still: int = 0, raw: int = 0):
         obj = _find(name)
         kind, path = _preview(os.path.splitext(obj.filename)[0], getattr(obj, "metadata", None) or {})
         if kind is None:
             raise HTTPException(404, "This LoRA has no preview.")
         if kind == "moving":
-            return FileResponse(path, headers={"Cache-Control": "public, max-age=31536000, immutable"})
+            if raw:
+                return FileResponse(path, headers={"Cache-Control": "public, max-age=31536000, immutable"})
+            return _small_moving(path, w, obj.name, bool(still))
         return _small(path or obj.filename, w, lambda: _thumb_bytes(obj, kind, path), obj.name)
+
+    @app.get("/lora-deck/v1/moving")
+    def deck_moving(start: int = 0):
+        if start:
+            _fetch_start()
+        return {"left": _FETCH["left"], "done": list(_FETCH["done"])}
 
     @app.get("/lora-deck/v1/gens")
     def deck_gens(name: str, offset: int = 0, limit: int = 60):
@@ -826,7 +1019,7 @@ def deck_api(_, app: FastAPI):
         from PIL import Image
         obj = _find(req.name)
         fr = _clean_framing(req.framing)
-        src = None
+        src = moving = None
         if req.gen:
             src = _gen_path(req.gen)
             try:
@@ -836,36 +1029,57 @@ def deck_api(_, app: FastAPI):
                 raise HTTPException(400, "That gen can't be read.")
         elif req.data:
             raw = req.data.split(",", 1)[1] if req.data.startswith("data:") else req.data
+            if len(raw) > 80 * 1024 * 1024:  # 60 MB, as base64
+                raise HTTPException(413, "That file is too big (60 MB at most).")
             try:
                 blob = base64.b64decode(raw)
-                img = Image.open(io.BytesIO(blob))
-                img.load()
+                ext = "webm" if blob[:4] == b"\x1aE\xdf\xa3" else "mp4" if blob[4:8] == b"ftyp" else ""
+                if ext:  # a video: kept as it is, with its first frame as the still
+                    moving = os.path.splitext(obj.filename)[0] + f".part.{ext}"
+                    with open(moving, "wb") as f:
+                        f.write(blob)
+                    img = _moving_frames(moving, first=True)[0][0]
+                else:
+                    img = Image.open(io.BytesIO(blob))
+                    if getattr(img, "n_frames", 1) > 1:
+                        ext = {"GIF": "gif", "WEBP": "webp", "PNG": "png"}.get(img.format, "")
+                        if ext in ("gif", "webp"):
+                            moving = os.path.splitext(obj.filename)[0] + f".part.{ext}"
+                            with open(moving, "wb") as f:
+                                f.write(blob)
+                    img.load()
             except Exception:
-                raise HTTPException(400, "That file isn't a picture this can read.")
-            if len(blob) > 60 * 1024 * 1024:
-                raise HTTPException(413, "That picture is too big (60 MB at most).")
+                if moving and os.path.isfile(moving):
+                    os.remove(moving)
+                raise HTTPException(400, "That file isn't a picture or video this can read.")
         else:
             raise HTTPException(400, "Send a picture (data) or one of its gens (gen).")
         base = os.path.splitext(obj.filename)[0]
-        # every file the WebUI could take as its preview goes to the backups first, so the new one is the one shown
-        stamp = time.strftime("%Y%m%d-%H%M%S")
-        moved = 0
-        for ext in STILL + MOVING:
-            for old in (f"{base}.{ext}", f"{base}.preview.{ext}"):
-                if os.path.isfile(old):
-                    dest = os.path.join(BACKUPS, obj.name, f"{stamp}-{os.path.basename(old)}")
-                    os.makedirs(os.path.dirname(dest), exist_ok=True)
-                    os.replace(old, dest)
-                    moved += 1
-        out = base + ".preview.png"
-        if src and src.lower().endswith(".png"):
-            shutil.copyfile(src, out + ".part")  # a PNG gen as it is, its infotext too
-        else:
-            if img.mode not in ("RGB", "RGBA"):
-                img = img.convert("RGBA" if "A" in img.getbands() or img.mode == "P" else "RGB")
-            img.save(out + ".part", "PNG")
-        os.replace(out + ".part", out)
-        _write_card(obj, lambda card: _set_framing(card, fr))
+        try:
+            # every file the WebUI could take as its preview goes to the backups first, so the new one is the one shown
+            stamp = time.strftime("%Y%m%d-%H%M%S")
+            moved = 0
+            for ext in STILL + MOVING:
+                for old in (f"{base}.{ext}", f"{base}.preview.{ext}"):
+                    if os.path.isfile(old):
+                        dest = os.path.join(BACKUPS, obj.name, f"{stamp}-{os.path.basename(old)}")
+                        os.makedirs(os.path.dirname(dest), exist_ok=True)
+                        _move(old, dest)
+                        moved += 1
+            out = base + ".preview.png"
+            if src and src.lower().endswith(".png"):
+                shutil.copyfile(src, out + ".part")  # a PNG gen as it is, its infotext too
+            else:
+                if img.mode not in ("RGB", "RGBA"):
+                    img = img.convert("RGBA" if "A" in img.getbands() or img.mode == "P" else "RGB")
+                img.save(out + ".part", "PNG")
+            os.replace(out + ".part", out)
+            if moving:
+                os.replace(moving, base + ".preview" + os.path.splitext(moving)[1])
+        finally:
+            if moving and os.path.isfile(moving):
+                os.remove(moving)
+        _write_card(obj, lambda card: _picked(card, fr))
         print(f"[LoRA Deck] new preview for {obj.name} ({img.width}x{img.height}{', from ' + os.path.basename(src) if src else ''});"
               f" {moved} old file(s) in {BACKUPS}")
         return _item(obj)
